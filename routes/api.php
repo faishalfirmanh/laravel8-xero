@@ -156,8 +156,8 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
     Route::get('getV3', [ProfitLossController::class, 'getProfitAndLostV3Combine'])->name('profit-and-loss-public');
     Route::get('tracking-category/search', [TrackingLocalController::class, 'searchItem'])->name('search-item-tracking-public');
     Route::get('get-paket-local', [XeroSyncInvoicePaidController::class, 'getAllPaketLocal'])->name('list-paket-item');
-    Route::get('get-paket-agen', [XeroSyncInvoicePaidController::class, 'getAllPaketLocalAgent'])->name('list-paket-item-agen');
-    Route::get('summary-paket-agen', [CoaPaketPaymentController::class, 'getCoaPaketPaymentSummaryV2'])->name('sumary-agent-payment');
+    Route::get('get-paket-agen', [XeroSyncInvoicePaidController::class, 'getAllPaketLocalAgent'])->name('list-paket-item-agen');//list nama paket agetn yg ada A/
+    Route::get('summary-paket-agen', [CoaPaketPaymentController::class, 'getCoaPaketPaymentSummaryV2'])->name('sumary-agent-payment');// UNTUK
     Route::prefix('rep-paket')->group(function () {
         Route::get('coa-paket-payment', [CoaPaketPaymentController::class, 'getCoaPaketPayment']);
         Route::get('coa-paket-payment-summary', [CoaPaketPaymentController::class, 'getCoaPaketPaymentSummary']);
