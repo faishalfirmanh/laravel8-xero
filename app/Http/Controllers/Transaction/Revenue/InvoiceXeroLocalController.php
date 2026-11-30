@@ -644,18 +644,31 @@ class InvoiceXeroLocalController extends Controller
 
     public function GenerateNewInvNumber()
     {
-        $maxNumber = InvoicesAllFromXero::selectRaw(
-            "MAX(CAST(SUBSTRING_INDEX(invoice_number, '-', -1) AS UNSIGNED)) as max_num"
-        )->value('max_num');
+        $existingNumbers = InvoicesAllFromXero::selectRaw(
+            "CAST(SUBSTRING_INDEX(invoice_number, '-', -1) AS UNSIGNED) as num"
+        )
+            ->whereRaw("invoice_number REGEXP '^INV-[0-9]+$'")
+            ->pluck('num')
+            ->map(fn($n) => (int) $n)
+            ->filter(fn($n) => $n > 0)
+            ->sort()
+            ->values();
 
-        // bcadd: aritmatika presisi tinggi, tidak tergantung 32/64-bit PHP
-        // aman untuk angka sebesar apapun
-        $next = bcadd((string) ($maxNumber ?? '0'), '1');
+        if ($existingNumbers->isEmpty()) {
+            return response()->json(['inv' => 'INV-0001'], 200);
+        }
 
+        $lastValid = 0;
+        foreach ($existingNumbers as $num) {
+            if ($num <= $lastValid + 1000) {
+                $lastValid = $num;
+            }
+        }
+
+        $next = $lastValid + 1;
         $inv_num = 'INV-' . str_pad($next, 4, '0', STR_PAD_LEFT);
-        // str_pad hanya aktif jika digit < 4, tidak truncate angka besar
-        return response()->json(['inv' => $inv_num], 200);
 
+        return response()->json(['inv' => $inv_num], 200);
     }
 
     function filterPaymentString($string)

@@ -15,6 +15,35 @@ class InvoiceAllXeroRepo extends BaseRepository
         parent::__construct($model);
     }
 
+    public function sumUnpaid(string $start, string $end, array $paketIds = []): array
+    {
+        // semua pembayaran per invoice (termasuk apply credit), karena sama-sama melunasi tagihan
+        $paid = DB::table('transaction_nominal_bank_accounts')
+            ->selectRaw('id_parent_invoice, SUM(nominal_receive_base) AS paid_base') // SESUAIKAN
+            ->groupBy('id_parent_invoice');
+
+        $q = DB::table('invoices_all_from_xeros AS inv')
+            ->leftJoinSub($paid, 'pay', 'pay.id_parent_invoice', '=', 'inv.id')
+            ->where('inv.status', 'AUTHORISED')
+            ->whereDate('inv.date', '>=', $start)   // SESUAIKAN: tanggal invoice
+            ->whereDate('inv.date', '<=', $end)
+            ->whereRaw('(inv.total_base - COALESCE(pay.paid_base, 0)) > 0'); // SESUAIKAN total_base
+
+        if (!empty($paketIds)) {
+            $q->whereExists(function ($sub) use ($paketIds) {
+                $sub->select(DB::raw(1))
+                    ->from('item_detail_invoices AS idi')
+                    ->whereColumn('idi.id_parent_invoice', 'inv.id') // SESUAIKAN relasi ke header
+                    ->whereIn('idi.item_id', $paketIds);
+            });
+        }
+
+        $row = $q->selectRaw('COUNT(*) AS cnt')
+            ->selectRaw('COALESCE(SUM(inv.total_base - COALESCE(pay.paid_base, 0)), 0) AS sisa')
+            ->first();
+
+        return ['count' => (int) $row->cnt, 'sisa' => (float) $row->sisa];
+    }
     public function getDueUnpaidByPaket(int $coaId, array $itemIds, array $trackingUuids, string $dateFrom, string $dateTo, bool $includeOverdue = false): array
     {
         list($f, $b) = $this->paketLineFilter('l', $itemIds, $trackingUuids);

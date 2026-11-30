@@ -301,6 +301,59 @@ class XeroSyncInvoicePaidController extends Controller
         ], 200);
     }
 
+    public function getAllPaketLocalAgent(Request $request)
+    {
+        $page = max((int) $request->get('page', 1), 1);
+        $limit = 5;
+        $offset = ($page - 1) * $limit;
+        $keyword = strtoupper(trim($request->get('keyword', '')));
+
+        $query = ItemsPaketAllFromXero::query()
+            ->with('getCoaSallesByCode')
+            ->where('jenis_item', 1)
+            ->where('nama_paket', 'like', 'A/%')
+            ->select([
+                'code',
+                'id',
+                'jenis_item',
+                'uuid_proudct_and_service',
+                'desc',
+                'desc_salles',
+                'nama_paket',
+                'total_hari',
+                'created_at',
+                'price_sales',
+                'sales_AccountCode',
+                'uuid_tracking_category',
+                'va_number'
+            ]);
+
+        if ($keyword !== '') {
+            // Pastikan nama kolom sesuai database (misal: invoice_number)
+            $query->where(function ($q) use ($keyword) {
+                $q->whereRaw('UPPER(nama_paket) LIKE ?', ['%' . $keyword . '%']);
+            });
+        }
+
+        $query->orderBy('created_at', 'desc');
+
+        $total = $query->count();
+        $data = $query
+            ->offset($offset)
+            ->limit($limit)
+            ->get();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'results' => $data,
+                'pagination' => [
+                    'more' => ($offset + $limit) < $total
+                ]
+            ]
+        ], 200);
+    }
+
     public function getAllPaketLocal(Request $request)
     {
 

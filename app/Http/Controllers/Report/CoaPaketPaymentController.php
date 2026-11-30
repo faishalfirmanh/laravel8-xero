@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Repository\MasterData\CoaRepo;
 use App\Http\Repository\MasterData\Finance\InvoiceAllXeroRepo;
 use App\Http\Repository\Transaction\TransBankRepo;
+use App\Http\Repository\Transaction\TransCoaRepo;
 use App\Traits\ApiResponse;
 use App\Traits\PaymentReportHelper;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Arr;
+
 // use App\Traits\ApiResponse;            // sesuaikan namespace trait ApiResponse milik project
 // use App\Traits\PaymentReportHelper;    // file 2_PaymentReportHelper.php
 // use App\Http\Repository\...\CoaRepo; TransBankRepo; InvoiceAllXeroRepo;  // sesuaikan namespace repo
@@ -29,17 +32,19 @@ class CoaPaketPaymentController extends Controller
     use ApiResponse, PaymentReportHelper;
 
     private $coaCodes = ['4600', '4610', '4620', '4630'];
-
-    protected $repo, $repo_trans_bank, $repo_invoice;
+    private const COA_FEE_AGEN = '6023';
+    protected $repo, $repo_trans_bank, $repo_invoice, $repo_trans_coa;
 
     public function __construct(
         CoaRepo $repo,
         TransBankRepo $repo_trans_bank,
-        InvoiceAllXeroRepo $repo_invoice
+        InvoiceAllXeroRepo $repo_invoice,
+        TransCoaRepo $repo_trans_coa
     ) {
         $this->repo = $repo;
         $this->repo_trans_bank = $repo_trans_bank;
         $this->repo_invoice = $repo_invoice;
+        $this->repo_trans_coa = $repo_trans_coa;
     }
 
     /** Halaman blade: hanya kirim opsi COA. Data lewat AJAX. */
@@ -150,6 +155,46 @@ class CoaPaketPaymentController extends Controller
         ]);
     }
 
+    public function getCoaPaketPaymentSummaryV2(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'date_start' => 'required|date_format:Y-m-d',
+            'date_end' => 'required|date_format:Y-m-d|after_or_equal:date_start',
+            'nama_paket' => 'nullable',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error($validator->errors(), 404);
+        }
+
+        // opsional: id items_paket_all_from_xeros, 1 nilai atau array
+        $paketIds = array_values(array_unique(array_filter(
+            array_map('intval', Arr::wrap($request->input('nama_paket'))),
+            fn($id) => $id > 0
+        )));
+
+        $coa = $this->repo->getByCodes(['6023']);
+        if ($coa === null) {
+            return $this->error('COA 6023 (fee agen) tidak ditemukan', 404);
+        }
+
+        $start = $request->date_start;
+        $end = $request->date_end;
+
+        $fee = $this->repo_trans_coa->sumByCoaId($coa->id, $start, $end, $paketIds);
+        $belum = $this->repo_invoice->sumUnpaid($start, $end, $paketIds);
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'fee_agen_coa' => $coa->code,
+                'fee_agen_count' => $fee['count'],
+                'fee_agen_total' => $fee['total'],
+                'belum_bayar_count' => $belum['count'],
+                'belum_bayar_sisa' => $belum['sisa'],
+            ],
+        ]);
+    }
     /**
      * Validasi filter bersama. item_ids / tracking_uuids boleh array (item_ids[]=1) atau CSV ("1,2"),
      * lalu dinormalkan jadi array. Salah satu wajib terisi.

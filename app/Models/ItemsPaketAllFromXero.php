@@ -45,6 +45,8 @@ class ItemsPaketAllFromXero extends Model
         'va_number',
         'is_item_product',//jika true->barang kasir
         'departure_date',//jika paket umroh wajib diisi
+        'created_by',
+        'updated_by'
     ];
 
 
@@ -52,8 +54,24 @@ class ItemsPaketAllFromXero extends Model
 
     public $appends = [
         'tracking_category_paket',
+        'name_created_user'
     ];
 
+
+    public function getCreated()
+    {
+        return $this->hasOne(User::class, 'id', 'created_by');
+    }
+
+    public function getUpdated()
+    {
+        return $this->hasOne(User::class, 'id', 'updated_by');
+    }
+
+    public function getNameCreatedUserAttribute()
+    {
+        return $this->getCreated->name ?? '';
+    }
 
     public function getTrackingCategoryPaketAttribute(): ?string
     {

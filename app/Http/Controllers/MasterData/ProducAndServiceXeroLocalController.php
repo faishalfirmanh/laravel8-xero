@@ -116,10 +116,28 @@ class ProducAndServiceXeroLocalController extends Controller
             'tax_rate_purchase' => 0,
             'price_purchase' => $request->price_purchase ?? 0,
             'is_item_product' => $request->boolean('is_item_product'),
+            'updated_by' => $request->user_login->id,
         ]);
         $request['uuid_proudct_and_service'] = 'from_web';
+        if (!$request->id) {
+            $request->merge(['created_by' => $request->user_login->id]);
+        }
 
         $saved = $this->repo->CreateOrUpdate($request->all(), $request->id);
+
+        $isUpdate = !empty($request->id);
+        $actionLabel = $isUpdate
+            ? 'paket ' . $request->code . ' | mengubah'
+            : 'paket ' . $request->code . ' | membuat';
+        $logMessage = $request->user_login->name . ' ' . $actionLabel . ' item paket ' . $request->nama_paket . '.';
+
+        $this->global->saveLogHistory(
+            $request->user_login->id,
+            $logMessage,
+            $request->userAgent(),
+            $request->ip(),
+            $saved->id
+        );
 
         if ($request->id == null) {
             $cari = $this->repo_tracking->whereData(['name_parent_category' => 'Nama Paket'])->first();

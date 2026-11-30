@@ -235,18 +235,35 @@ class GlobalService
 
     public function generateNewInvoiceNumber(): string
     {
-        $maxNumber = InvoicesAllFromXero::selectRaw(
-            "MAX(CAST(SUBSTRING_INDEX(invoice_number, '-', -1) AS UNSIGNED)) as max_num"
-        )->value('max_num');
+        // Ambil semua angka dari invoice_number yang formatnya INV-[angka] murni
+        $existingNumbers = InvoicesAllFromXero::selectRaw(
+            "CAST(SUBSTRING_INDEX(invoice_number, '-', -1) AS UNSIGNED) as num"
+        )
+            ->whereRaw("invoice_number REGEXP '^INV-[0-9]+$'")
+            ->pluck('num')
+            ->map(fn($n) => (int) $n)
+            ->filter(fn($n) => $n > 0)
+            ->sort()
+            ->values();
 
-        // bcadd: aritmatika presisi tinggi, tidak tergantung 32/64-bit PHP
-        // aman untuk angka sebesar apapun
-        $next = bcadd((string) ($maxNumber ?? '0'), '1');
+        if ($existingNumbers->isEmpty()) {
+            return 'INV-0001';
+        }
 
-        // str_pad hanya aktif jika digit < 4, tidak truncate angka besar
+        // Cari angka terbesar yang masih dalam barisan berurutan (tanpa lompatan besar)
+        // Lompatan > 1000 dari angka sebelumnya dianggap input manual → diabaikan
+        $lastValid = 0;
+        foreach ($existingNumbers as $num) {
+            if ($num <= $lastValid + 1000) {
+                $lastValid = $num;
+            }
+            // kalau loncat > 1000, skip — anggap input manual salah
+        }
+
+        $next = $lastValid + 1;
+
         return 'INV-' . str_pad($next, 4, '0', STR_PAD_LEFT);
     }
-
 
     function generateRandomCode()
     {

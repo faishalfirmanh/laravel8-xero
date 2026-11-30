@@ -666,6 +666,7 @@
                                 <th>Qty</th>
                                 <th class="text-right">Invoice Dibayarkan</th>
                                 <th class="text-right">Total Tagihan</th>
+                                <th class="text-right">Sisa Kekurangan</th>
                             </tr>
                         </thead>
                         <tbody id="tbodyInvByItem">
@@ -913,11 +914,13 @@ $('#btnResetFilter').on('click', function () {
             return;
         }
 
-        let sumAmount = 0, sumTotal = 0;
+        let sumAmount = 0, sumTotal = 0, sumKekurangan =0;
 
         invoices.forEach((p, i) => {
+        console.log('pp',p)
             sumAmount += parseFloat(p.invoice_amount) || 0;
             sumTotal  += parseFloat(p.invoice_total) || 0;
+            sumKekurangan  += parseFloat(p.less_nominal) || 0;
 
             $tbody.append(`
                 <tr>
@@ -927,15 +930,17 @@ $('#btnResetFilter').on('click', function () {
                     <td>${rows[i].qty}</td>
                     <td class="text-right">${formatCurrency(p.invoice_amount)}</td>
                     <td class="text-right">${formatCurrency(p.invoice_total)}</td>
+                    <td class="text-right">${formatCurrency(p.less_nominal)}</td>
                 </tr>
             `);
         });
 
         $tfoot.html(`
             <tr>
-                <td colspan="3" class="text-right">Total</td>
+                <td colspan="4" class="text-right">Total</td>
                 <td class="text-right">${formatCurrency(sumAmount)}</td>
                 <td class="text-right">${formatCurrency(sumTotal)}</td>
+                 <td class="text-right">${formatCurrency(sumKekurangan)}</td>
             </tr>
         `);
     }

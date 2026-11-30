@@ -20,6 +20,28 @@ class TransCoaRepo extends BaseRepository
         return $this->model->whereIn($column, $value);
     }
 
+    public function sumByCoaId(int $coaId, string $start, string $end, array $paketIds = []): array
+    {
+        $q = DB::table('transaction_all_coas AS tc')
+            ->where('tc.coa_id', $coaId)                    // SESUAIKAN
+            ->whereDate('tc.date_transaction', '>=', $start) // SESUAIKAN
+            ->whereDate('tc.date_transaction', '<=', $end);
+
+        if (!empty($paketIds)) {
+            // detail transaksi milik paket: baris invoice atau baris bill
+            $q->where(function ($w) use ($paketIds) {
+                $w->whereIn('tc.uuid_detail', DB::table('item_detail_invoices')
+                    ->select('uuid_detail')->whereIn('item_id', $paketIds))
+                    ->orWhereIn('tc.uuid_detail', DB::table('d_bills')
+                        ->select('uuid_detail')->whereIn('item_id', $paketIds)); // SESUAIKAN
+            });
+        }
+
+        $row = $q->selectRaw('COUNT(*) AS cnt, COALESCE(SUM(tc.nominal_base), 0) AS total')->first(); // SESUAIKAN
+
+        return ['count' => (int) $row->cnt, 'total' => (float) $row->total];
+    }
+
     public function searchDataMultiColumn($where = [], $per_page = 10, array $search_columns = [], $keyword = "", $modelWith = [], array $dateRange = [])
     {
         $query = $this->model->with($modelWith)->where($where);
