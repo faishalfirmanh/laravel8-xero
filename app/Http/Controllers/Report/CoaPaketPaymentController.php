@@ -157,24 +157,25 @@ class CoaPaketPaymentController extends Controller
 
     public function getCoaPaketPaymentSummaryV2(Request $request)
     {
+        // paket_id: opsional, boleh 1 nilai atau array (id dari items_paket_all_from_xeros)
+        $request->merge(['paket_id' => Arr::wrap($request->input('paket_id'))]);
+
         $validator = Validator::make($request->all(), [
             'date_start' => 'required|date_format:Y-m-d',
             'date_end' => 'required|date_format:Y-m-d|after_or_equal:date_start',
-            'nama_paket' => 'nullable',
+            'paket_id' => 'nullable|array',
+            'paket_id.*' => 'integer|exists:items_paket_all_from_xeros,id',
         ]);
 
         if ($validator->fails()) {
-            return $this->error($validator->errors(), 404);
+            return $this->error($validator->errors(), 422);
         }
 
-        // opsional: id items_paket_all_from_xeros, 1 nilai atau array
-        $paketIds = array_values(array_unique(array_filter(
-            array_map('intval', Arr::wrap($request->input('nama_paket'))),
-            fn($id) => $id > 0
-        )));
+        $paketIds = array_values(array_unique(array_map('intval', $request->input('paket_id', []))));
 
-        $coa = $this->repo->getByCodes(['6023']);
-        if ($coa === null) {
+        // getByCodes() mengembalikan Collection, ambil satu COA-nya
+        $coa = $this->repo->getByCodes(['6023'])->first();
+        if (!$coa) {
             return $this->error('COA 6023 (fee agen) tidak ditemukan', 404);
         }
 
@@ -187,11 +188,12 @@ class CoaPaketPaymentController extends Controller
         return response()->json([
             'status' => true,
             'data' => [
-                'fee_agen_coa' => $coa->code,
+                'fee_agen_coa' => $coa->code . " | BIAYA KOMISI AGENT KANTOR",
                 'fee_agen_count' => $fee['count'],
                 'fee_agen_total' => $fee['total'],
                 'belum_bayar_count' => $belum['count'],
                 'belum_bayar_sisa' => $belum['sisa'],
+                'belum_bayar_list' => $belum['invoices'],
             ],
         ]);
     }

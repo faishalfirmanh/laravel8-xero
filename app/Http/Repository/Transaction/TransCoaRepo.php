@@ -22,22 +22,34 @@ class TransCoaRepo extends BaseRepository
 
     public function sumByCoaId(int $coaId, string $start, string $end, array $paketIds = []): array
     {
+        // invoice (parent_inv_id) yang punya item paket sesuai kondisi
+        $invoiceHasPaket = function ($sub) use ($paketIds) {
+            $sub->select('idp.parent_inv_id')
+                ->from('item_detail_invoices AS idp');
+
+            if (!empty($paketIds)) {
+                // ada filter paket: invoice yang punya item_id tersebut
+                $sub->whereIn('idp.item_id', $paketIds);
+            } else {
+                // tanpa filter: semua item paket jenis_item = 1 dan nama "A/%"
+                $sub->join('items_paket_all_from_xeros AS ip', 'ip.id', '=', 'idp.item_id')
+                    ->where('ip.jenis_item', 1)
+                    ->where('ip.nama_paket', 'like', 'A/%');
+            }
+        };
+
         $q = DB::table('transaction_all_coas AS tc')
-            ->where('tc.coa_id', $coaId)                    // SESUAIKAN
-            ->whereDate('tc.date_transaction', '>=', $start) // SESUAIKAN
-            ->whereDate('tc.date_transaction', '<=', $end);
-
-        if (!empty($paketIds)) {
-            // detail transaksi milik paket: baris invoice atau baris bill
-            $q->where(function ($w) use ($paketIds) {
-                $w->whereIn('tc.uuid_detail', DB::table('item_detail_invoices')
-                    ->select('uuid_detail')->whereIn('item_id', $paketIds))
-                    ->orWhereIn('tc.uuid_detail', DB::table('d_bills')
-                        ->select('uuid_detail')->whereIn('item_id', $paketIds)); // SESUAIKAN
+            ->where('tc.uuid_coa', $coaId)
+            ->whereDate('tc.date_transaction', '>=', $start)
+            ->whereDate('tc.date_transaction', '<=', $end)
+            ->whereIn('tc.uuid_detail', function ($sub) use ($invoiceHasPaket) {
+                // semua baris detail (termasuk FEE AGEN) dari invoice paket tersebut
+                $sub->select('idi.uuid_detail_inv')
+                    ->from('item_detail_invoices AS idi')
+                    ->whereIn('idi.parent_inv_id', $invoiceHasPaket);
             });
-        }
 
-        $row = $q->selectRaw('COUNT(*) AS cnt, COALESCE(SUM(tc.nominal_base), 0) AS total')->first(); // SESUAIKAN
+        $row = $q->selectRaw('COUNT(*) AS cnt, COALESCE(SUM(tc.base_nominal), 0) AS total')->first();
 
         return ['count' => (int) $row->cnt, 'total' => (float) $row->total];
     }

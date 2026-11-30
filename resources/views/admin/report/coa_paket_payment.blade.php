@@ -14,152 +14,164 @@
     .summary-card { cursor: pointer; }
 </style>
 
-<div class="card shadow mb-5">
-    <div class="card-header report-filter">
-        <h5 class="mb-3">Laporan Pembayaran per Paket / Tracking</h5>
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#tabPaket">Semua Paket</a></li>
+    <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tabAgent">Paket Agent</a></li>
+</ul>
 
-        <div class="row">
-            <div class="col-12 col-md-3 mb-3">
-                <label for="filterCoa">COA <span class="text-danger">jangan lupa input account masing-masing travel</span></label>
-                <select id="filterCoa" class="form-control">
-                    @foreach ($coaOptions as $opt)
-                        <option value="{{ $opt->code }}">{{ $opt->code }} - {{ $opt->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-12 col-md-5 mb-3">
-                <label for="nama_paket">Nama item paket</label>
-                <select id="nama_paket" class="form-control"><option></option></select>
-            </div>
-            <div class="col-12 col-md-4 mb-3">
-                <label for="tracking_paket_name">Tracking nama paket</label>
-                <select id="tracking_paket_name" disabled class="form-control"><option></option></select>
-            </div>
-        </div>
-        <div class="small text-muted mb-3">
-            Isi salah satu (atau keduanya). Jika keduanya diisi, hasilnya digabung (item ATAU tracking).
-        </div>
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="tabPaket">
+        <div class="card shadow mb-5">
+            <div class="card-header report-filter">
+                <h5 class="mb-3">Laporan Pembayaran per Paket / Tracking</h5>
 
-        <div class="row align-items-end">
-            <div class="col-6 col-md-2 mb-3">
-                <label for="filterDateFrom" id="lblDateFrom">Dari tanggal</label>
-                <input type="date" id="filterDateFrom" class="form-control" value="{{ $today }}">
-            </div>
-            <div class="col-6 col-md-2 mb-3">
-                <label for="filterDateTo" id="lblDateTo">Sampai tanggal</label>
-                <input type="date" id="filterDateTo" class="form-control" value="{{ $today }}">
-            </div>
-            <div class="col-12 col-md-3 mb-3">
-                <label for="filterStatus">Tampilkan</label>
-                <select id="filterStatus" class="form-control">
-                    <option value="closing">Closing (dp masuk)</option>
-                    <option value="pelunasan">Baru pelunasan</option>
-                    <option value="segera">Harus segera lunas</option>
-                </select>
-            </div>
-            <div class="col-12 col-md-2 mb-3">
-                <label class="d-none d-md-block">&nbsp;</label>
-                <button type="button" id="btnApplyFilter" class="btn btn-primary w-100">Tampilkan</button>
-            </div>
-        </div>
+                <div class="row">
+                    <div class="col-12 col-md-3 mb-3">
+                        <label for="filterCoa">COA <span class="text-danger">jangan lupa input account masing-masing travel</span></label>
+                        <select id="filterCoa" class="form-control">
+                            @foreach ($coaOptions as $opt)
+                                <option value="{{ $opt->code }}">{{ $opt->code }} - {{ $opt->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-5 mb-3">
+                        <label for="nama_paket">Nama item paket</label>
+                        <select id="nama_paket" class="form-control"><option></option></select>
+                    </div>
+                    <div class="col-12 col-md-4 mb-3">
+                        <label for="tracking_paket_name">Tracking nama paket</label>
+                        <select id="tracking_paket_name" disabled class="form-control"><option></option></select>
+                    </div>
+                </div>
+                <div class="small text-muted mb-3">
+                    Isi salah satu (atau keduanya). Jika keduanya diisi, hasilnya digabung (item ATAU tracking).
+                </div>
 
-        <div class="form-check mb-2" id="wrapOverdue" style="display:none;">
-            <input class="form-check-input" type="checkbox" id="filterOverdue">
-            <label class="form-check-label" for="filterOverdue" style="display:inline; font-weight:400;">
-                Termasuk yang sudah lewat jatuh tempo (semua jatuh tempo s/d tanggal "sampai")
-            </label>
-        </div>
+                <div class="row align-items-end">
+                    <div class="col-6 col-md-2 mb-3">
+                        <label for="filterDateFrom" id="lblDateFrom">Dari tanggal</label>
+                        <input type="date" id="filterDateFrom" class="form-control" value="{{ $today }}">
+                    </div>
+                    <div class="col-6 col-md-2 mb-3">
+                        <label for="filterDateTo" id="lblDateTo">Sampai tanggal</label>
+                        <input type="date" id="filterDateTo" class="form-control" value="{{ $today }}">
+                    </div>
+                    <div class="col-12 col-md-3 mb-3">
+                        <label for="filterStatus">Tampilkan</label>
+                        <select id="filterStatus" class="form-control">
+                            <option value="closing">Closing (dp masuk)</option>
+                            <option value="pelunasan">Baru pelunasan</option>
+                            <option value="segera">Harus segera lunas</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-2 mb-3">
+                        <label class="d-none d-md-block">&nbsp;</label>
+                        <button type="button" id="btnApplyFilter" class="btn btn-primary w-100">Tampilkan</button>
+                    </div>
+                </div>
 
-        <div>
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="today">Hari ini</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="yesterday">Kemarin</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="tomorrow">Besok</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="7days">7 hari ke belakang</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="next7days">7 hari ke depan</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="month">Bulan ini</button>
-        </div>
+                <div class="form-check mb-2" id="wrapOverdue" style="display:none;">
+                    <input class="form-check-input" type="checkbox" id="filterOverdue">
+                    <label class="form-check-label" for="filterOverdue" style="display:inline; font-weight:400;">
+                        Termasuk yang sudah lewat jatuh tempo (semua jatuh tempo s/d tanggal "sampai")
+                    </label>
+                </div>
 
-        <div id="filterHint" class="alert alert-warning py-2 mt-3 mb-0" style="display:none;"></div>
-    </div>
+                <div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="today">Hari ini</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="yesterday">Kemarin</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="tomorrow">Besok</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="7days">7 hari ke belakang</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="next7days">7 hari ke depan</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-quick" data-range="month">Bulan ini</button>
+                </div>
 
-    <div class="card-body pb-0">
-        <div class="row" id="summaryCards">
-            <div class="col-12 col-md-4 mb-2">
-                <div class="border rounded p-3 summary-card" role="button" tabindex="0" data-status="closing">
-                    <div class="text-muted small">Closing (dp masuk)</div>
-                    <div class="h4 mb-0"><span id="sumClosingCount">-</span> <small class="text-muted">pembayaran</small></div>
-                    <div class="small">Uang masuk: Rp <span id="sumClosingCash">-</span></div>
+                <div id="filterHint" class="alert alert-warning py-2 mt-3 mb-0" style="display:none;"></div>
+            </div>
+
+            <div class="card-body pb-0">
+                <div class="row" id="summaryCards">
+                    <div class="col-12 col-md-4 mb-2">
+                        <div class="border rounded p-3 summary-card" role="button" tabindex="0" data-status="closing">
+                            <div class="text-muted small">Closing (dp masuk)</div>
+                            <div class="h4 mb-0"><span id="sumClosingCount">-</span> <small class="text-muted">pembayaran</small></div>
+                            <div class="small">Uang masuk: Rp <span id="sumClosingCash">-</span></div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4 mb-2">
+                        <div class="border rounded p-3 summary-card" role="button" tabindex="0" data-status="pelunasan">
+                            <div class="text-muted small">Baru pelunasan</div>
+                            <div class="h4 mb-0"><span id="sumPelunasanCount">-</span> <small class="text-muted">pembayaran</small></div>
+                            <div class="small">Uang masuk: Rp <span id="sumPelunasanCash">-</span></div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4 mb-2">
+                        <div class="border rounded p-3 summary-card" role="button" tabindex="0" data-status="segera">
+                            <div class="text-muted small">Harus segera lunas</div>
+                            <div class="h4 mb-0"><span id="sumSegeraCount">-</span> <small class="text-muted">invoice</small></div>
+                            <div class="small">Sisa tagihan: Rp <span id="sumSegeraSisa">-</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="small text-muted">
+                    Uang masuk tidak menghitung pembayaran lewat overpay (apply credit). Pembayaran lama (belum punya item) dihitung penuh per pembayaran,
+                    jadi untuk invoice dengan beberapa item angkanya bisa lebih besar dari nilai paket.
                 </div>
             </div>
-            <div class="col-12 col-md-4 mb-2">
-                <div class="border rounded p-3 summary-card" role="button" tabindex="0" data-status="pelunasan">
-                    <div class="text-muted small">Baru pelunasan</div>
-                    <div class="h4 mb-0"><span id="sumPelunasanCount">-</span> <small class="text-muted">pembayaran</small></div>
-                    <div class="small">Uang masuk: Rp <span id="sumPelunasanCash">-</span></div>
-                </div>
+
+            <div id="loadingIndicator" class="text-center my-4" style="display:none;">
+                <div class="spinner-border text-primary" role="status"></div>
+                <div class="mt-2">Loading data...</div>
             </div>
-            <div class="col-12 col-md-4 mb-2">
-                <div class="border rounded p-3 summary-card" role="button" tabindex="0" data-status="segera">
-                    <div class="text-muted small">Harus segera lunas</div>
-                    <div class="h4 mb-0"><span id="sumSegeraCount">-</span> <small class="text-muted">invoice</small></div>
-                    <div class="small">Sisa tagihan: Rp <span id="sumSegeraSisa">-</span></div>
-                </div>
+
+            {{-- Tabel pembayaran: closing (dp masuk) & baru pelunasan --}}
+            <div class="table-responsive p-3" id="wrapTablePay" style="display:none;">
+                <table class="table table-striped table-bordered mt-0" id="tablePaketPay">
+                    <thead class="table-dark">
+                        <tr>
+                            <th width="4%">No</th>
+                            <th>Tanggal bayar</th>
+                            <th>Invoice</th>
+                            <th>Kontak</th>
+                            <th>Jenis</th>
+                            <th>Untuk item</th>
+                            <th class="text-right">Dibayar</th>
+                            <th class="text-right">Dibayar (Rp)</th>
+                            <th class="text-right">Total invoice</th>
+                            <th class="text-right">Nilai paket</th>
+                            <th class="text-right">Terbayar s/d ini</th>
+                            <th class="text-right">Sisa</th>
+                            <th>Catatan</th>
+                            <th class="text-center">Action</th>
+                        </tr>
+                    </thead>
+                </table>
+            </div>
+
+            {{-- Tabel per invoice: harus segera lunas --}}
+            <div class="table-responsive p-3" id="wrapTableDue" style="display:none;">
+                <table class="table table-striped table-bordered mt-0" id="tablePaketDue">
+                    <thead class="table-dark">
+                        <tr>
+                            <th width="4%">No</th>
+                            <th>Invoice</th>
+                            <th>Kontak</th>
+                            <th>Tgl invoice</th>
+                            <th>Jatuh tempo</th>
+                            <th class="text-right">Total invoice</th>
+                            <th class="text-right">Terbayar</th>
+                            <th class="text-right">Sisa</th>
+                            <th class="text-right">Nilai paket</th>
+                            <th>Catatan</th>
+                            <th class="text-center">Action</th>
+                        </tr>
+                    </thead>
+                </table>
             </div>
         </div>
-        <div class="small text-muted">
-            Uang masuk tidak menghitung pembayaran lewat overpay (apply credit). Pembayaran lama (belum punya item) dihitung penuh per pembayaran,
-            jadi untuk invoice dengan beberapa item angkanya bisa lebih besar dari nilai paket.
-        </div>
     </div>
-
-    <div id="loadingIndicator" class="text-center my-4" style="display:none;">
-        <div class="spinner-border text-primary" role="status"></div>
-        <div class="mt-2">Loading data...</div>
-    </div>
-
-    {{-- Tabel pembayaran: closing (dp masuk) & baru pelunasan --}}
-    <div class="table-responsive p-3" id="wrapTablePay" style="display:none;">
-        <table class="table table-striped table-bordered mt-0" id="tablePaketPay">
-            <thead class="table-dark">
-                <tr>
-                    <th width="4%">No</th>
-                    <th>Tanggal bayar</th>
-                    <th>Invoice</th>
-                    <th>Kontak</th>
-                    <th>Jenis</th>
-                    <th>Untuk item</th>
-                    <th class="text-right">Dibayar</th>
-                    <th class="text-right">Dibayar (Rp)</th>
-                    <th class="text-right">Total invoice</th>
-                    <th class="text-right">Nilai paket</th>
-                    <th class="text-right">Terbayar s/d ini</th>
-                    <th class="text-right">Sisa</th>
-                    <th>Catatan</th>
-                    <th class="text-center">Action</th>
-                </tr>
-            </thead>
-        </table>
-    </div>
-
-    {{-- Tabel per invoice: harus segera lunas --}}
-    <div class="table-responsive p-3" id="wrapTableDue" style="display:none;">
-        <table class="table table-striped table-bordered mt-0" id="tablePaketDue">
-            <thead class="table-dark">
-                <tr>
-                    <th width="4%">No</th>
-                    <th>Invoice</th>
-                    <th>Kontak</th>
-                    <th>Tgl invoice</th>
-                    <th>Jatuh tempo</th>
-                    <th class="text-right">Total invoice</th>
-                    <th class="text-right">Terbayar</th>
-                    <th class="text-right">Sisa</th>
-                    <th class="text-right">Nilai paket</th>
-                    <th>Catatan</th>
-                    <th class="text-center">Action</th>
-                </tr>
-            </thead>
-        </table>
+    <div class="tab-pane fade" id="tabAgent">
+        @include('admin.report.coa_paket_agent')
     </div>
 </div>
 

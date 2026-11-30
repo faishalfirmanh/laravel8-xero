@@ -17,32 +17,45 @@ class InvoiceAllXeroRepo extends BaseRepository
 
     public function sumUnpaid(string $start, string $end, array $paketIds = []): array
     {
-        // semua pembayaran per invoice (termasuk apply credit), karena sama-sama melunasi tagihan
-        $paid = DB::table('transaction_nominal_bank_accounts')
-            ->selectRaw('id_parent_invoice, SUM(nominal_receive_base) AS paid_base') // SESUAIKAN
-            ->groupBy('id_parent_invoice');
+        $total = '(inv.less_nominal * inv.nominal_currency)';   // tagihan dalam rupiah
 
-        $q = DB::table('invoices_all_from_xeros AS inv')
-            ->leftJoinSub($paid, 'pay', 'pay.id_parent_invoice', '=', 'inv.id')
+        $invoices = DB::table('invoices_all_from_xeros AS inv')
             ->where('inv.status', 'AUTHORISED')
-            ->whereDate('inv.date', '>=', $start)   // SESUAIKAN: tanggal invoice
-            ->whereDate('inv.date', '<=', $end)
-            ->whereRaw('(inv.total_base - COALESCE(pay.paid_base, 0)) > 0'); // SESUAIKAN total_base
-
-        if (!empty($paketIds)) {
-            $q->whereExists(function ($sub) use ($paketIds) {
+            ->whereDate('inv.issue_date', '>=', $start)
+            ->whereDate('inv.issue_date', '<=', $end)
+            ->whereRaw("$total > 0")
+            ->whereExists(function ($sub) use ($paketIds) {
                 $sub->select(DB::raw(1))
                     ->from('item_detail_invoices AS idi')
-                    ->whereColumn('idi.id_parent_invoice', 'inv.id') // SESUAIKAN relasi ke header
-                    ->whereIn('idi.item_id', $paketIds);
-            });
-        }
+                    ->whereColumn('idi.parent_inv_id', 'inv.id');
 
-        $row = $q->selectRaw('COUNT(*) AS cnt')
-            ->selectRaw('COALESCE(SUM(inv.total_base - COALESCE(pay.paid_base, 0)), 0) AS sisa')
-            ->first();
+                if (!empty($paketIds)) {
+                    $sub->whereIn('idi.item_id', $paketIds);
+                } else {
+                    $sub->join('items_paket_all_from_xeros AS ip', 'ip.id', '=', 'idi.item_id')
+                        ->where('ip.jenis_item', 1)
+                        ->where('ip.nama_paket', 'like', 'A/%');
+                }
+            })
+            ->select([
+                'inv.invoice_number',
+                'inv.id',
+                'inv.issue_date',
+                'inv.due_date',
+                'inv.status',
+                'inv.less_nominal',
+                'inv.nominal_currency',
+            ])
+            ->selectRaw("$total AS total_rupiah")
+            ->orderBy('inv.issue_date')
+            ->orderBy('inv.id')
+            ->get();
 
-        return ['count' => (int) $row->cnt, 'sisa' => (float) $row->sisa];
+        return [
+            'count' => $invoices->count(),
+            'sisa' => (float) $invoices->sum('total_rupiah'),
+            'invoices' => $invoices->values()->all(),
+        ];
     }
     public function getDueUnpaidByPaket(int $coaId, array $itemIds, array $trackingUuids, string $dateFrom, string $dateTo, bool $includeOverdue = false): array
     {
