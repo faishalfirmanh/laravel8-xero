@@ -139,50 +139,64 @@ class ProducAndServiceXeroLocalController extends Controller
             $saved->id
         );
 
-        if ($request->id == null) {
-            $cari = $this->repo_tracking->whereData(['name_parent_category' => 'Nama Paket'])->first();
+        $cari = $this->repo_tracking->whereData(['name_parent_category' => 'Nama Paket'])->first();
 
-            if ($cari) {
-                // ambil isi lines_category yang sudah ada (array), fallback [] kalau masih null
-                $lines = $cari->lines_category ?? [];
+        if ($cari) {
+            $lines = $cari->lines_category ?? [];
+            if (!is_array($lines)) {
+                $lines = json_decode($lines, true) ?? [];
+            }
 
-                if ($request->id == null) {
-                    // ===== CREATE: generate uuid baru, append line baru =====
-                    $usedUuids = $this->getAllUsedUuids();
-                    $newUuid = $this->global->generateUniqueString();
+            if (!$isUpdate) {
+                // ===== CREATE: generate uuid baru, append line baru =====
+                $newUuid = $this->global->generateUniqueString();
+
+                $lines[] = [
+                    'id_parent' => $cari->id,
+                    'item_name_category' => $request->nama_paket,
+                    'item_uuid_category' => $newUuid,
+                ];
+
+                $cari->lines_category = $lines;
+                $cari->save();
+
+                $saved->uuid_tracking_category = $newUuid;
+                $saved->save();
+            } else {
+                // ===== UPDATE: cari line berdasarkan uuid_tracking_category =====
+                $existingUuid = $saved->uuid_tracking_category ?? null;
+                $updated = false;
+
+                if ($existingUuid) {
+                    foreach ($lines as &$line) {
+                        if (($line['item_uuid_category'] ?? null) === $existingUuid) {
+                            $line['item_name_category'] = $request->nama_paket;
+                            $updated = true;
+                            break;
+                        }
+                    }
+                    unset($line);
+                }
+
+                // Fallback: data lama belum punya uuid, atau line-nya tidak ketemu
+                if (!$updated) {
+                    $uuid = $existingUuid ?: $this->global->generateUniqueString();
 
                     $lines[] = [
                         'id_parent' => $cari->id,
                         'item_name_category' => $request->nama_paket,
-                        'item_uuid_category' => $newUuid,
+                        'item_uuid_category' => $uuid,
                     ];
 
-                    $cari->lines_category = $lines;
-                    $cari->save();
-
-                    // simpan uuid ini ke row paket yang baru dibuat, biar bisa dilacak balik saat diedit nanti
-                    $saved->uuid_tracking_category = $newUuid;
-                    $saved->save();
-
-                } else {
-                    $existingUuid = $saved->uuid_tracking_category ?? null;
-
-                    if ($existingUuid) {
-                        $updated = false;
-                        foreach ($lines as &$line) {
-                            if (($line['item_uuid_category'] ?? null) === $existingUuid) {
-                                $line['item_name_category'] = $request->nama_paket;
-                                $updated = true;
-                                break;
-                            }
-                        }
-                        unset($line);
-                        if ($updated) {
-                            $cari->lines_category = $lines;
-                            $cari->save();
-                        }
+                    if (!$existingUuid) {
+                        $saved->uuid_tracking_category = $uuid;
+                        $saved->save();
                     }
+                    $updated = true;
                 }
+
+                $cari->lines_category = $lines;
+                $cari->save();
             }
         }
 
