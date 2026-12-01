@@ -85,6 +85,56 @@
 .kota-badge { font-weight: 600; font-size: 0.8em; }
 .kota-madinah { color: #198754; }  /* hijau */
 .kota-makkah  { color: #b8860b; }  /* emas */
+
+/* Select2 pada baris hotel (ukuran sm, menyesuaikan form-control-sm) */
+/* ══ Select2 pada baris hotel (ukuran sm) ══ */
+#hotelRows .hotel-row .flex-grow-1 { min-width: 0; }
+#hotelRows .select2-container { width: 100% !important; }
+
+#hotelRows .select2-container--bootstrap4 .select2-selection--single {
+    height: calc(1.5em + 0.5rem + 2px) !important;
+    display: flex !important;
+    align-items: center !important;
+    position: relative !important;
+    padding: 0 !important;
+    border: 1px solid #ced4da !important;
+    border-radius: 0.2rem !important;
+    background-color: #fff !important;
+}
+#hotelRows .select2-selection__rendered {
+    display: block !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 1.5 !important;
+    padding-left: 0.5rem !important;
+    padding-right: 2.6rem !important;   /* ruang untuk × dan panah */
+    font-size: 0.875rem !important;
+    color: #333 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+#hotelRows .select2-selection__clear {
+    position: absolute !important;
+    right: 1.5rem !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    float: none !important;
+    margin: 0 !important;
+    line-height: 1 !important;
+    color: #888 !important;
+}
+#hotelRows .select2-selection__arrow {
+    position: absolute !important;
+    right: 0.4rem !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    height: auto !important;
+}
+#hotelRows .select2-selection__placeholder {
+    color: #aaa !important;
+    font-size: 0.875rem !important;
+}
 </style>
 @section('content')
 <div class="card shadow mb-5">
@@ -292,7 +342,7 @@
                         </div>
                         <div class="form-group col-md-2">
                             <label class="small font-weight-bold">Tersedia <span class="text-danger">*</span></label>
-                            <input type="number" class="form-control" name="available_slot" min="0" required>
+                            <input type="number" class="form-control" name="available_slot"  required>
                         </div>
                         <div class="form-group col-md-2">
                             <label class="small font-weight-bold">Terisi <span class="text-danger">*</span></label>
@@ -428,7 +478,7 @@
 
                     <div class="form-row">
                         <div class="form-group col-md-8">
-                            <label class="small font-weight-bold">Jamaah <span class="text-danger">*</span></label>
+                            <label class="small font-weight-bold">Jamaah <span class="text-danger">* (base f.alhidayah.id)</span></label>
                             <div class="input-group">
                                 <select id="aj_jamaah" class="form-control" required></select>
                                 <div class="input-group-append">
@@ -698,6 +748,32 @@ const BULAN_ID = ['januari', 'februari', 'maret', 'april', 'mei', 'juni',
 let namaPaketManual = false;
 
 
+// ── Hitung otomatis available_slot = max_slot - filled_slot ──
+function hitungSlot() {
+    const $f      = $('#formPaket');
+    const maxRaw  = $f.find('[name="max_slot"]').val();
+    const filled  = parseInt($f.find('[name="filled_slot"]').val(), 10) || 0;
+
+    if (maxRaw === '') {
+        $f.find('[name="available_slot"]').val('');
+        return;
+    }
+
+    const max = parseInt(maxRaw, 10) || 0;
+
+    // filled tidak boleh melebihi max
+    //$f.find('[name="filled_slot"]').attr('max', max);
+
+    $f.find('[name="available_slot"]').val( max - filled);
+}
+
+// Jalan saat max_slot atau filled_slot berubah (create maupun edit)
+$('#formPaket').on('input change', '[name="max_slot"], [name="filled_slot"]', hitungSlot);
+
+// available_slot hanya tampil, tidak diedit manual (readonly tetap ikut terkirim di FormData)
+//$('#formPaket [name="available_slot"]').prop('readonly', true);
+
+
 function formatHotels(hotels) {
     if (!Array.isArray(hotels) || hotels.length === 0) return '-';
 
@@ -819,8 +895,9 @@ function renderRows(rows) {
         console.log('[p]',p)
         let cek_status_paket = p.is_internal ? 'agen' : 'umum'
         let cek_status_posting = p.is_posting ? 'posting' : 'draf';
+        let cek_selisih = p.selisih > 0 ? 'text-danger' : '';
         html += `
-            <tr>
+            <tr class="${cek_selisih}">
                 <td class="text-center">${i + 1}</td>
                 <td class="text-center">${cek_status_paket}-${cek_status_posting}</td>
                 <td>${esc(p.nama_paket)}</td>
@@ -878,6 +955,7 @@ function renderPager(pg) {
 function resetForm() {
     $('#formPaket')[0].reset();
     $('#paket_id').val('');
+    $('#hotelRows select.select2-hidden-accessible').select2('destroy');
     $('#hotelRows').empty();
     $('#previewImg').attr('src', '').hide();
     $('#linkItinerary').attr('href', '#').hide();
@@ -889,6 +967,9 @@ function resetForm() {
         .prop('checked', true);
 
     $('#formPaket [name="fasilitas_tambahan"]').val('');
+
+    $('#formPaket [name="filled_slot"]').val(0);
+    $('#formPaket [name="available_slot"]').val('');
 
     namaPaketManual = false;
 }
@@ -984,9 +1065,13 @@ $('#btnAddHotel').on('click', function () {
 });
 
 $(document).on('click', '.btn-del-hotel', function () {
-    $(this).closest('.hotel-row').remove();
+    const $row = $(this).closest('.hotel-row');
+    const $sel = $row.find('select');
+    if ($sel.hasClass('select2-hidden-accessible')) {
+        $sel.select2('destroy');
+    }
+    $row.remove();
 });
-
 // Pilih travel -> isi nama paket awal jika masih kosong
 // $('#travel').on('change', function () {
 //     const id = $(this).val();
@@ -1076,10 +1161,27 @@ function hotelOptionsHtml(selectedId = null) {
     return html;
 }
 
+function initHotelSelect2($sel) {
+    if ($sel.hasClass('select2-hidden-accessible')) {
+        $sel.select2('destroy');
+    }
+
+    $sel.select2({
+        theme: 'bootstrap4',
+        width: '100%',
+        dropdownParent: $('#modalPaket'),   // wajib, karena ada di dalam modal
+        placeholder: '-- Pilih Hotel --',
+        allowClear: true,
+        language: {
+            noResults: () => 'Hotel tidak ditemukan',
+        },
+    });
+}
+
 function addHotelRow(d = {}) {
     const i = hotelIdx++;
 
-    $('#hotelRows').append(`
+    const $row = $(`
         <div class="border rounded p-2 mb-2 hotel-row d-flex align-items-end">
             <div class="form-group mb-0 flex-grow-1 mr-2">
                 <label class="small mb-0">Hotel (master)</label>
@@ -1098,6 +1200,9 @@ function addHotelRow(d = {}) {
                 <i class="ti ti-trash"></i> Hapus
             </button>
         </div>`);
+
+    $('#hotelRows').append($row);
+    initHotelSelect2($row.find('select'));
 }
 
 async function refreshHotelOptions(selectValueForEmpty = null) {
@@ -1110,6 +1215,7 @@ async function refreshHotelOptions(selectValueForEmpty = null) {
 
         $sel.html(hotelOptionsHtml(current || selectValueForEmpty));
         if (current) $sel.val(current);
+        $sel.trigger('change'); 
     });
 }
 
@@ -1281,7 +1387,7 @@ async function loadPaketJamaah() {
         $('#aj_filled').text(d.paket.filled_slot);
         $('#aj_sisa').text(Math.max(0, d.paket.max_slot - d.paket.filled_slot));
 
-        console.log('d',d)
+     
         renderPaketJamaah(d.jamaah || []);
     } catch (err) {
         cathError(err);
@@ -1298,7 +1404,7 @@ function renderPaketJamaah(rows) {
     rows.forEach((r, i) => {
        let jam_alhid = r.jamaah_alhid;
        console.log('rr',r)
-       console.log(jam_alhid)
+      
         html += `
             <tr>
                 <td class="text-center">${i + 1}</td>

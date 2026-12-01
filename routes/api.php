@@ -471,7 +471,7 @@ Route::prefix("admin-web")->group(function () {
             Route::get('paket-umroh/jamaah-alhid-select2', [PaketUmrohJamaahController::class, 'jamaahSelect2Alhid'])->name('paket-umroh.jamaah-alhid-select2');
             Route::get('paket-umroh/{id}/jamaah', [PaketUmrohJamaahController::class, 'index'])->where('id', '[0-9]+')->name('paket-umroh.jamaah.index');
             Route::get('paket-umroh/{id}/jamaahAlhid', [PaketUmrohJamaahController::class, 'index2'])->where('id', '[0-9]+')->name('paket-umroh.jamaah-alhid');
-            Route::post('paket-umroh/{id}/jamaah', [PaketUmrohJamaahController::class, 'store'])->where('id', '[0-9]+')->name('paket-umroh.jamaah.store');// //update seat
+            Route::post('paket-umroh/{id}/jamaah', [PaketUmrohJamaahController::class, 'store'])->where('id', '[0-9]+')->name('paket-umroh.jamaah.store');// //update seat by data jamaah
             Route::delete('paket-umroh/{id}/jamaah/{rowId}', [PaketUmrohJamaahController::class, 'destroy'])->where(['id' => '[0-9]+', 'rowId' => '[0-9]+'])->name('paket-umroh.jamaah.destroy');
             //paket umroh-jamaah
 

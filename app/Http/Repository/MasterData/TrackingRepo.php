@@ -131,6 +131,20 @@ class TrackingRepo extends BaseRepository
         });
     }
 
+    public function whereDataInsensitive(array $where = [])
+    {
+        $query = $this->model->newQuery();
+
+        foreach ($where as $column => $value) {
+            $query->whereRaw(
+                'LOWER(TRIM(' . $query->getGrammar()->wrap($column) . ')) = ?',
+                [mb_strtolower(trim((string) $value))]
+            );
+        }
+
+        return $query;
+    }
+
     public function getUUIDKategory($parent, array $uuidKategory = [])
     {
         if (empty($uuidKategory)) {

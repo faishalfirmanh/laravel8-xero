@@ -233,6 +233,7 @@ class PaketUmrohJamaahController extends Controller
             ->where('paket_umroh_id', $id)
             ->orderBy('id')
             ->get();
+        $cek_selisih = abs($jamaah->sum('jumlah_jamaah') - $paket->filled_slot);
 
         return $this->autoResponse([
             'paket' => [
@@ -241,6 +242,7 @@ class PaketUmrohJamaahController extends Controller
                 'max_slot' => (int) $paket->max_slot,
                 'filled_slot' => (int) $paket->filled_slot,
                 'available_slot' => (int) $paket->available_slot,
+                'selisih' => (int) $cek_selisih
             ],
             'jamaah' => $jamaah,
         ]);

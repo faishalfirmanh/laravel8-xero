@@ -40,7 +40,8 @@ class PaketUmroh extends Model
     ];
 
     protected $appends = [
-        'name_created_user'
+        'name_created_user',
+        'selisih'
     ];
     protected $casts = [
         'tgl_berangkat' => 'date:Y-m-d',
@@ -58,6 +59,11 @@ class PaketUmroh extends Model
     public function getNameCreatedUserAttribute()
     {
         return $this->getUserCreated->name ?? '';
+    }
+
+    public function getSelisihAttribute()
+    {
+        return abs($this->Jamaahs->sum('jumlah_jamaah') - $this->filled_slot);
     }
 
     public function getUserCreated()

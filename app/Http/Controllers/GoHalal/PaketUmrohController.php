@@ -5,11 +5,13 @@ namespace App\Http\Controllers\GoHalal;
 use App\Http\Controllers\Controller;
 
 
+use App\Http\Repository\MasterData\TrackingRepo;
 use App\Models\GoHalal\PaketUmroh;
 use App\Models\ItemsPaketAllFromXero;
 use App\Models\MasterData\Coa;
 use App\Models\MasterData\Hotel;
 use App\Models\MasterData\TravelName;
+use App\Services\GlobalService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -23,6 +25,15 @@ use App\Services\HalalGoService;
 class PaketUmrohController extends Controller
 {
     use ApiResponse;
+
+    protected $global, $repo_tracking;
+    public function __construct(
+        GlobalService $global,
+        TrackingRepo $repo_tracking
+    ) {
+        $this->global = $global;
+        $this->repo_tracking = $repo_tracking;
+    }
 
     const TIPE = ['Umroh', 'Haji', 'Umroh Plus'];
 
@@ -493,7 +504,7 @@ class PaketUmrohController extends Controller
                 : 'nullable|url',
 
             'max_slot' => 'required|integer|min:1',
-            'available_slot' => 'required|integer|min:0',
+            'available_slot' => 'required|integer',
             'filled_slot' => 'required|integer|min:0',
 
             'hotels' => 'nullable|array',
@@ -533,7 +544,21 @@ class PaketUmrohController extends Controller
         if (!$cariCoa) {
             throw new \Exception('COA dengan kode 4600 tidak ditemukan.');
         }
-
+        $newUuid = $this->global->generateUniqueString();
+        $cari = $this->repo_tracking
+            ->whereDataInsensitive(['name_parent_category' => 'Nama Paket'])
+            ->first();
+        if ($cari) {
+            $lines = $cari->lines_category ?? [];
+            $lines[] = [
+                'id_parent' => $cari->id,
+                'item_name_category' => $data['nama_paket'],
+                'item_uuid_category' => $newUuid,
+            ];
+            $cari->lines_category = $lines;
+            $cari->save();
+            Log::info('tracking di buat ' . $data['nama_paket']);
+        }
         return ItemsPaketAllFromXero::firstOrCreate(
             [
                 'uuid_proudct_and_service' => $data['random_uuid_paket'],
@@ -554,6 +579,7 @@ class PaketUmrohController extends Controller
                     : null,
                 'desc_salles' => $data['nama_paket'],
                 'tax_rate_salles' => 0,
+                'uuid_tracking_category' => $newUuid,
                 'price_purchase' => 0,
                 'tax_rate_purchase' => 0,
                 'is_item_product' => 0
