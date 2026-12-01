@@ -52,11 +52,46 @@ class PaketUmrohController extends Controller
     // VIEW
     // ================================================================
 
+    private const TRAVEL_COA_MAP = [
+        'namiroh' => 4600,
+        'rihlah' => 4610,
+        'taj' => 4620,   // cocok untuk "tajali" maupun "tajalli"
+        'antrav' => 4630,
+    ];
     public function view()
     {
         return view('admin.master.paket_umroh');
     }
 
+
+    private function cariCoaByTravel($travelId): Coa
+    {
+        $travel = TravelName::find($travelId);   // sesuaikan nama model tabel travel_names
+        if (!$travel) {
+            throw new \Exception("Travel dengan id {$travelId} tidak ditemukan.");
+        }
+
+        $nama = mb_strtolower(trim($travel->name));
+        $kode = null;
+
+        foreach (self::TRAVEL_COA_MAP as $keyword => $code) {
+            if (str_contains($nama, $keyword)) {
+                $kode = $code;
+                break;
+            }
+        }
+
+        if (!$kode) {
+            throw new \Exception("COA untuk travel '{$travel->name}' belum dipetakan.");
+        }
+
+        $coa = Coa::where('code', $kode)->first();
+        if (!$coa) {
+            throw new \Exception("COA dengan kode {$kode} tidak ditemukan.");
+        }
+
+        return $coa;
+    }
     // ================================================================
     // API
     // ================================================================
@@ -539,7 +574,7 @@ class PaketUmrohController extends Controller
 
     public function createProductItem($data)
     {
-        $cariCoa = Coa::where('code', 4600)->first();
+        $cariCoa = $this->cariCoaByTravel($data['travel_id'] ?? $data['travel']);//Coa::where('code', 4600)->first();
 
         if (!$cariCoa) {
             throw new \Exception('COA dengan kode 4600 tidak ditemukan.');
@@ -567,7 +602,7 @@ class PaketUmrohController extends Controller
             [
                 'code' => Str::random(5),
                 'nama_paket' => $data['nama_paket'],
-                'sales_AccountCode' => 4600,
+                'sales_AccountCode' => $cariCoa->code,
                 'purchase_AccountCode' => 'from cs',
                 'total_hari' => $data['jumlah_hari'],
                 'jenis_item' => 1,
