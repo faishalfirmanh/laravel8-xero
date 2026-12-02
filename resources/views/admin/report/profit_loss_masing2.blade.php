@@ -1119,8 +1119,8 @@ $(function () {
                 label    : 'Nama Paket (tracking)',
                 target   : '#tracking_paket_name',
                 other    : '#nama_paket',
-                kolomName: 'uuid_proudct_and_service',
-                valueKey : 'uuid_proudct_and_service'
+                kolomName: 'uuid_tracking_category',
+                valueKey : 'uuid_tracking_category'
             }
         }
     };
