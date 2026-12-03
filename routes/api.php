@@ -825,6 +825,54 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
         ]);
     });
 
+
+    // 12. Fresh Clean Re-Import Runner (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/fresh-reimport/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        ini_set('max_execution_time', '300');
+        ini_set('memory_limit', '512M');
+
+        \Illuminate\Support\Facades\DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+        \Illuminate\Support\Facades\DB::table('hotel_allocation_rooms')->truncate();
+        \Illuminate\Support\Facades\DB::table('hotel_room_passengers')->truncate();
+        \Illuminate\Support\Facades\DB::table('hotel_allocations')->truncate();
+        \Illuminate\Support\Facades\DB::table('hotel_vendor_payments')->truncate();
+        \Illuminate\Support\Facades\DB::table('hotel_groups')->truncate();
+        \Illuminate\Support\Facades\DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+
+        // 1. Seed Clean 23 Master Suppliers
+        $cleanSeeder = new \Database\Seeders\CleanMasterSuppliersSeeder();
+        $cleanSeeder->run();
+
+        // 2. Import Fresh Schedule Excel
+        $parser = new \App\Services\Hotel\NativeXlsxParserService();
+        $importer = new \App\Services\Hotel\HotelExcelImportService($parser);
+
+        $f1 = storage_path('app/DOC-20261203-WA0007.xlsx');
+        $res1 = file_exists($f1) ? $importer->importScheduleExcel($f1) : ['error' => 'File 1 missing'];
+
+        // 3. Import Fresh Finance & 10-Col Bookings Excel
+        $f2 = storage_path('app/KEUANGAN_HOTEL_1448H.xlsx');
+        $res2 = file_exists($f2) ? $importer->importFinanceExcel($f2) : ['error' => 'File 2 missing'];
+
+        // Re-clean suppliers so only clean canonical vendors remain
+        $cleanSeeder->run();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Fresh Clean Re-Import berhasil diselesaikan!',
+            'schedule_result' => $res1,
+            'finance_result'  => $res2,
+            'total_groups'    => \App\Models\Hotel\HotelGroup::count(),
+            'total_allocations' => \App\Models\Hotel\HotelAllocation::count(),
+            'total_payments'  => \App\Models\Hotel\HotelVendorPayment::count(),
+            'total_suppliers' => \App\Models\Hotel\HotelSupplier::count(),
+        ]);
+    });
+
     // 10. Check Existing Users & Password Diagnosis (Secured with KEY_PUBLIC_MIDDLEWARE)
     Route::get('/check-users/{token}', function ($token) {
         if ($token !== 'TubrukGajah2019#') {
