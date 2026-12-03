@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Hotel;
 use App\Http\Controllers\Controller;
 use App\Models\Hotel\HotelAllocation;
 use App\Models\Hotel\HotelAllocationRoom;
+use App\Models\Hotel\HotelGroup;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,20 @@ class HotelAllocationController extends Controller
     public function index(Request $request)
     {
         $query = HotelAllocation::with(['group', 'supplier', 'rooms', 'roomPassengers']);
+
+        // 1. Live Keyword Search across Hotel, Voucher, Guide, and Group Name
+        if ($request->filled('search')) {
+            $s = trim($request->search);
+            $query->where(function ($q) use ($s) {
+                $q->where('hotel_name_raw', 'like', "%{$s}%")
+                  ->orWhere('voucher_number', 'like', "%{$s}%")
+                  ->orWhere('guide_name', 'like', "%{$s}%")
+                  ->orWhereHas('group', function ($gq) use ($s) {
+                      $gq->where('group_name', 'like', "%{$s}%")
+                         ->orWhere('group_code', 'like', "%{$s}%");
+                  });
+            });
+        }
 
         if ($request->filled('city')) {
             $query->where('city', strtoupper($request->city));
@@ -40,7 +55,7 @@ class HotelAllocationController extends Controller
             $query->where('reservation_bus_status', strtoupper($request->reservation_bus_status));
         }
 
-        $perPage = $request->get('per_page', 25);
+        $perPage = (int) $request->get('per_page', 25);
         $data = $query->orderBy('check_in', 'desc')->paginate($perPage);
 
         return $this->success($data, 'Daftar alokasi reservasi hotel berhasil diambil');
@@ -48,6 +63,23 @@ class HotelAllocationController extends Controller
 
     public function store(Request $request)
     {
+        // Support creating a new group on the fly if group_id is not given
+        $groupId = $request->group_id;
+        if (empty($groupId) && $request->filled('group_name')) {
+            $grp = HotelGroup::firstOrCreate(
+                ['group_code' => trim($request->group_name)],
+                [
+                    'group_name'      => trim($request->group_name),
+                    'source_category' => $request->get('source_category', 'AGEN'),
+                    'departure_date'  => $request->check_in,
+                    'total_pax'       => (int) $request->get('allocated_pax', 0),
+                    'duration_days'   => $request->get('duration_days', null),
+                ]
+            );
+            $groupId = $grp->id;
+            $request->merge(['group_id' => $groupId]);
+        }
+
         $validator = Validator::make($request->all(), [
             'group_id'                    => 'required|exists:hotel_groups,id',
             'supplier_id'                 => 'nullable|exists:hotel_suppliers,id',
@@ -63,6 +95,9 @@ class HotelAllocationController extends Controller
             'reservation_bus_status'      => 'nullable|in:NONE,ORDERED,CONFIRMED,ASSIGNED',
             'total_charge_sar'            => 'nullable|numeric|min:0',
             'voucher_number'              => 'nullable|string|max:100',
+            'guide_name'                  => 'nullable|string|max:100',
+            'catering_vendor'             => 'nullable|string|max:150',
+            'bus_vendor_info'             => 'nullable|string|max:150',
             'rooms'                       => 'nullable|array',
             'rooms.*.room_type'           => 'required_with:rooms|in:DOUBLE,TRIPLE,QUAD,QUINT,BED,ROOM_ONLY',
             'rooms.*.quantity'            => 'required_with:rooms|integer|min:1',
@@ -85,13 +120,17 @@ class HotelAllocationController extends Controller
                 $data['total_nights'] = max(0, round(($out - $in) / 86400));
             }
 
+            if (!isset($data['remaining_due_sar']) && isset($data['total_charge_sar'])) {
+                $data['remaining_due_sar'] = $data['total_charge_sar'];
+            }
+
             $allocation = HotelAllocation::create($data);
 
             if (!empty($rooms)) {
                 $chargeTotal = 0;
                 foreach ($rooms as $r) {
                     $nights = $allocation->total_nights ?: 1;
-                    $rate = $r['rate_sar'] ?? 0;
+                    $rate = (float) ($r['rate_sar'] ?? 0);
                     $charge = $r['quantity'] * $nights * $rate;
                     $chargeTotal += $charge;
 
@@ -113,7 +152,7 @@ class HotelAllocationController extends Controller
             }
 
             DB::commit();
-            return $this->success($allocation->load('rooms'), 'Alokasi hotel berhasil disimpan', 201);
+            return $this->success($allocation->load(['group', 'supplier', 'rooms']), 'Alokasi hotel berhasil disimpan', 201);
         } catch (\Exception $e) {
             DB::rollBack();
             return $this->error('Gagal menyimpan alokasi: ' . $e->getMessage(), 500);
@@ -136,8 +175,17 @@ class HotelAllocationController extends Controller
             return $this->error('Alokasi tidak ditemukan', 404);
         }
 
-        $allocation->update($request->all());
-        return $this->success($allocation, 'Alokasi hotel berhasil diperbarui');
+        $data = $request->all();
+
+        // Auto recalculate nights if dates are updated
+        if (isset($data['check_in']) && isset($data['check_out'])) {
+            $in = strtotime($data['check_in']);
+            $out = strtotime($data['check_out']);
+            $data['total_nights'] = max(0, round(($out - $in) / 86400));
+        }
+
+        $allocation->update($data);
+        return $this->success($allocation->load(['group', 'rooms', 'supplier']), 'Alokasi hotel berhasil diperbarui');
     }
 
     public function destroy($id)
