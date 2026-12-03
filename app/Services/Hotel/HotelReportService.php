@@ -10,16 +10,8 @@ use Illuminate\Support\Facades\DB;
 class HotelReportService
 {
     /**
-     * Generate Daily Check-in WhatsApp Report matching Email #293 format
-     * 
-     * Example output:
-     * GRUP CHECK IN 3 DEC MADINAH -- AGEN
-     * 
-     * 3 DEC BU MAHSUNNAH 16D -- 40PAX
-     * CONF-RAHA
-     * 🏨 AMJAD AL GHARA
-     * IN 3 DEC - 8 DEC
-     * 10 QUAD
+     * Generate Daily Check-in WhatsApp Report (Matching Email #293 & #295)
+     * Deduplicated and segregated by KANTOR vs AGEN
      */
     public function generateDailyWhatsAppReport(string $date, ?string $city = null, ?string $sourceCategory = null): string
     {
@@ -39,8 +31,14 @@ class HotelReportService
         $allocations = $query->orderBy('group_id')->get();
 
         if ($allocations->isEmpty()) {
-            return "Tidak ada grup check-in pada tanggal " . date('d M Y', strtotime($date)) . ($city ? " di {$city}" : "");
+            $srcLabel = $sourceCategory ? strtoupper($sourceCategory) : 'KANTOR & AGEN';
+            return "Tidak ada jadwal check-in pada tanggal " . date('d M Y', strtotime($date)) . ($city ? " di {$city}" : "") . " untuk {$srcLabel}.";
         }
+
+        // Deduplikasi: hindari double report jika ada alokasi identik
+        $uniqueAllocations = $allocations->unique(function ($item) {
+            return $item->group_id . '_' . strtoupper(trim($item->hotel_name_raw)) . '_' . $item->check_in . '_' . $item->check_out;
+        });
 
         $dateFormatted = strtoupper(date('j M', strtotime($date)));
         $cityText = $city ? strtoupper($city) : 'MADINAH & MAKKAH';
@@ -51,7 +49,7 @@ class HotelReportService
         $lines[] = "";
 
         // Group by group_id
-        $grouped = $allocations->groupBy('group_id');
+        $grouped = $uniqueAllocations->groupBy('group_id');
         $groupCount = count($grouped);
         $i = 0;
 
@@ -63,20 +61,21 @@ class HotelReportService
             $dur = $grp && $grp->duration_days ? $grp->duration_days : '';
             $pax = $grp ? $grp->total_pax : 0;
 
-            $lines[] = "{$dateFormatted} {$gName} {$dur} -- {$pax}PAX";
+            $durText = $dur ? " {$dur}" : "";
+            $lines[] = "{$dateFormatted} {$gName}{$durText} -- {$pax}PAX";
 
             foreach ($items as $alloc) {
-                $vCode = $alloc->voucher_number ?: ($alloc->supplier ? $alloc->supplier->name : 'CONF-HOTEL');
+                $vCode = $alloc->voucher_number ? "CONF-{$alloc->voucher_number}" : ($alloc->supplier ? $alloc->supplier->name : 'CONF-HOTEL');
                 $hName = $alloc->hotel_name_raw ?: 'HOTEL';
                 $inFmt = strtoupper(date('j M', strtotime($alloc->check_in)));
                 $outFmt = strtoupper(date('j M', strtotime($alloc->check_out)));
-                
+
                 // Room string
                 $roomParts = [];
                 foreach ($alloc->rooms as $r) {
                     $roomParts[] = "{$r->quantity} {$r->room_type}";
                 }
-                $roomText = !empty($roomParts) ? implode(', ', $roomParts) : '10 QUAD';
+                $roomText = !empty($roomParts) ? implode(', ', $roomParts) : ($alloc->remarks ?: '10 QUAD');
 
                 $paxSplitText = ($items->count() > 1 && $alloc->allocated_pax > 0) ? " ({$alloc->allocated_pax}PAX)" : '';
 
@@ -131,19 +130,20 @@ class HotelReportService
      */
     public function getVendorFinancialRecap(?int $supplierId = null): array
     {
-        $query = HotelSupplier::with(['allocations', 'payments']);
+        $query = HotelSupplier::with(['allocations', 'payments'])
+            ->where('is_active', true);
 
         if ($supplierId) {
             $query->where('id', $supplierId);
         }
 
-        $suppliers = $query->get();
+        $suppliers = $query->orderBy('name', 'asc')->get();
         $recap = [];
 
         foreach ($suppliers as $s) {
-            $totalCharge = $s->allocations->sum('total_charge_sar');
-            $totalTransfer = $s->payments->where('payment_method', 'BANK_TRANSFER')->sum('amount_sar');
-            $totalCash = $s->payments->where('payment_method', 'CASH_SAUDI')->sum('amount_sar');
+            $totalCharge = (float) $s->allocations->sum('total_charge_sar');
+            $totalTransfer = (float) $s->payments->where('payment_method', 'BANK_TRANSFER')->sum('amount_sar');
+            $totalCash = (float) $s->payments->where('payment_method', 'CASH_SAUDI')->sum('amount_sar');
             $totalPaid = $totalTransfer + $totalCash;
             $debt = $totalCharge - $totalPaid;
 

@@ -809,6 +809,20 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
         ]);
     });
 
+
+    // 11. Clean Suppliers Seeder Runner (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/clean-suppliers/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+        $seeder = new \Database\Seeders\CleanMasterSuppliersSeeder();
+        $result = $seeder->run();
+        return response()->json([
+            'status' => true,
+            'data'   => $result,
+        ]);
+    });
+
     // 10. Check Existing Users & Password Diagnosis (Secured with KEY_PUBLIC_MIDDLEWARE)
     Route::get('/check-users/{token}', function ($token) {
         if ($token !== 'TubrukGajah2019#') {

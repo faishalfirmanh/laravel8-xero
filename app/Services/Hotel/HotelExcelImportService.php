@@ -15,9 +15,68 @@ class HotelExcelImportService
 {
     protected $parser;
 
+    // 23 Master Vendor Resmi Saudi tanpa angka
+    protected $canonicalVendors = [
+        'ALIF_BUROQ'          => ['name' => 'ALIF BUROQ', 'alias' => ['ALIF', 'BUROQ', 'ALIF-BUROQ', 'ALIF BUROQ']],
+        'BINTANG_GLOBAL'      => ['name' => 'BINTANG GLOBAL (BG)', 'alias' => ['BG', 'BINTANG GLOBAL', 'BINTANG']],
+        'VILLA_RETAJ'         => ['name' => 'NIDA UTAMA - VILLA RETAJ', 'alias' => ['NIDA UTAMA', 'VILLA RETAJ', 'RETAJ']],
+        'MERAJ_AL_DIYAFA'     => ['name' => 'MERAJ AL DIYAFA', 'alias' => ['MERAJ', 'MERAJ AL DIYAFA', 'DIYAFA']],
+        'MAWAKEB'             => ['name' => 'MAWAKEB', 'alias' => ['MAWAKEB', 'MAWAKIB']],
+        'ALMISKHA_MR_SAAD'    => ['name' => 'ALMISKHA GOLDEN - MR SAAD', 'alias' => ['ALMISKHA', 'MR SAAD', 'SAAD']],
+        'ASTON'               => ['name' => 'ASTON', 'alias' => ['ASTON']],
+        'MALIKA'              => ['name' => 'MALIKA', 'alias' => ['MALIKA']],
+        'DIYAR_AL_DIWANIYAH'  => ['name' => 'DIYAR AL DIWANIYAH', 'alias' => ['DIYAR', 'DIWANIYAH', 'DIYAR AL DIWANIYAH']],
+        'ABU_AHMAD'           => ['name' => 'RS VILLA - ABU AHMAD', 'alias' => ['RS VILLA', 'ABU AHMAD', 'RS ABU AHMAD']],
+        'HIJRAH_GOLDEN'       => ['name' => 'HIJRAH GOLDEN', 'alias' => ['HIJRAH GOLDEN', 'HIJRAH']],
+        'ELROWAD_KUNUZ'       => ['name' => 'MAYSAN - ELROWAD - KUNUZ', 'alias' => ['ELROWAD', 'MAYSAN', 'KUNUZ', 'ELROWAD-KUNUZ']],
+        'TAWAF_AHLAM'         => ['name' => 'TAWAF - ANGHOM - AHLAM GOLDEN', 'alias' => ['TAWAF', 'ANGHOM', 'AHLAM', 'AHLAM GOLDEN']],
+        'MANAZIL_RAFIDZIN'    => ['name' => 'MANAZIL RAFIDZIN - GLOBAL FULCRUM', 'alias' => ['RAFIDZIN', 'GLOBAL FULCRUM', 'FULCRUM']],
+        'AL_BAYAN'            => ['name' => 'AL BAYAN AL-DHAHABI', 'alias' => ['AL BAYAN', 'DHAHABI']],
+        'MIDHAL_AL_AEZZ'      => ['name' => 'MIDHAL AL AEZZ', 'alias' => ['MIDHAL', 'MIDHAL AL AEZZ', 'MIDHAL AL AEZ']],
+        'BASANBOL'            => ['name' => 'DREAM INDO - BASANBOL', 'alias' => ['BASANBOL', 'DREAM INDO']],
+        'BUNDA_RISMA'         => ['name' => 'MANAZIL WISAM - BUNDA RISMA', 'alias' => ['BUNDA RISMA', 'WISAM', 'MANAZIL WISAM']],
+        'RAFA_HANDLING'       => ['name' => 'RAFA HANDLING', 'alias' => ['RAFA', 'RAFA HANDLING']],
+        'YAQUT_ATTALAYE'      => ['name' => 'MR-MUHAMMAD - YAQUT ATTALAYE', 'alias' => ['YAQUT', 'YAQUT ATTALAYE', 'MR MUHAMMAD', 'MR-MUHAMMAD']],
+        'BAKKAH_STAR'         => ['name' => 'BAKKAH STAR', 'alias' => ['BAKKAH STAR', 'BAKKAH']],
+        'RAHA_HANDLING'       => ['name' => 'RAHA HANDLING', 'alias' => ['RAHA', 'RAHA MADINAH', 'RAHA HANDLING', 'RAHA JUN- JUL', 'RAHA AUG 26']],
+        'TAIBA'               => ['name' => 'MR AZHAR - TAIBA', 'alias' => ['TAIBA', 'MR AZHAR']],
+    ];
+
     public function __construct(NativeXlsxParserService $parser)
     {
         $this->parser = $parser;
+    }
+
+    /**
+     * Helper to match text to clean vendor ID and extract voucher number
+     */
+    public function matchVendorAndVoucher(?string $ket): array
+    {
+        if (empty($ket)) return [null, null];
+        $raw = trim($ket);
+
+        // Ekstrak angka voucher
+        $voucher = null;
+        if (preg_match('/([0-9]{2,10}|CONF[\-0-9A-Z]*|BR[\-_0-9A-Z]+)/i', $raw, $vm)) {
+            $voucher = $vm[1];
+        }
+
+        // Cocokkan teks vendor murni
+        $matchedSupplierId = null;
+        foreach ($this->canonicalVendors as $code => $data) {
+            foreach ($data['alias'] as $al) {
+                if (preg_match('/\b' . preg_quote($al, '/') . '\b/i', $raw)) {
+                    $sup = HotelSupplier::firstOrCreate(
+                        ['supplier_code' => $code],
+                        ['name' => $data['name'], 'is_active' => true]
+                    );
+                    $matchedSupplierId = $sup->id;
+                    break 2;
+                }
+            }
+        }
+
+        return [$matchedSupplierId, $voucher];
     }
 
     /**
@@ -106,21 +165,11 @@ class HotelExcelImportService
                         $nightInt = is_numeric($night) ? (int)$night : 0;
                         $costSar = is_numeric($programCost) ? (float)$programCost : 0.00;
                         if ($costSar > 9999999.00) {
-                            // Large number is a booking code / phone number, not SAR cost
                             $costSar = 0.00;
                         }
 
-                        $supplierId = null;
-                        if (!empty($ket)) {
-                            $supCode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $ket), 0, 20));
-                            if ($supCode) {
-                                $supplier = HotelSupplier::firstOrCreate(
-                                    ['supplier_code' => $supCode],
-                                    ['name' => $ket]
-                                );
-                                $supplierId = $supplier->id;
-                            }
-                        }
+                        // Pencocokan Vendor Bersih & Ekstraksi Nomor Voucher
+                        list($supplierId, $extractedVoucher) = $this->matchVendorAndVoucher($ket);
 
                         $allocation = HotelAllocation::create([
                             'group_id'                 => $currentGroup->id,
@@ -133,11 +182,11 @@ class HotelExcelImportService
                             'allocated_pax'            => $currentGroup->total_pax,
                             'meals_plan'               => 'FB',
                             'reservation_hotel_status' => 'CONFIRMED',
-                            'voucher_number'           => $ket ?: null,
+                            'voucher_number'           => $extractedVoucher ?: ($ket ?: null),
                             'total_charge_sar'         => $costSar,
                             'remaining_due_sar'        => $costSar,
                             'is_extension'             => $isExtend,
-                            'remarks'                  => "Sheet: {$sheetName} Row: {$rNum}",
+                            'remarks'                  => "Sheet: {$sheetName} Row: {$rNum} | KET: {$ket}",
                         ]);
                         $totalAllocations++;
 
@@ -187,19 +236,21 @@ class HotelExcelImportService
                     continue;
                 }
 
-                $supCode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $sheetName), 0, 20));
-                if (!$supCode) continue;
-
-                $supplier = HotelSupplier::firstOrCreate(
-                    ['supplier_code' => $supCode],
-                    ['name' => trim($sheetName)]
-                );
+                // Cocokkan sheetName ke master vendor resmi
+                list($supplierId, $v) = $this->matchVendorAndVoucher($sheetName);
+                if (!$supplierId) {
+                    $cleanCode = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $sheetName), 0, 20));
+                    $supplier = HotelSupplier::firstOrCreate(
+                        ['supplier_code' => $cleanCode],
+                        ['name' => trim($sheetName), 'is_active' => true]
+                    );
+                    $supplierId = $supplier->id;
+                }
                 $totalSuppliers++;
 
                 foreach ($rows as $rNum => $r) {
                     if ($rNum < 6) continue;
 
-                    // Payment columns: Y (Date), Z (Amount SAR), AA (Ref/Inv)
                     $payDate = trim($r['Y'] ?? '');
                     $payAmount = trim($r['Z'] ?? '');
                     $payRef = trim($r['AA'] ?? '');
@@ -207,12 +258,12 @@ class HotelExcelImportService
                     if (!empty($payAmount) && is_numeric($payAmount) && (float)$payAmount > 0) {
                         $dateVal = NativeXlsxParserService::excelDateToDate($payDate) ?: date('Y-m-d');
                         HotelVendorPayment::create([
-                            'supplier_id'       => $supplier->id,
+                            'supplier_id'       => $supplierId,
                             'payment_date'      => $dateVal,
                             'payment_method'    => 'BANK_TRANSFER',
                             'amount_sar'        => (float)$payAmount,
                             'payment_reference' => $payRef ?: null,
-                            'remarks'           => "Imported from Sheet {$sheetName} Row {$rNum}",
+                            'remarks'           => "Sheet {$sheetName} Row {$rNum}",
                         ]);
                         $totalPayments++;
                     }
@@ -231,10 +282,6 @@ class HotelExcelImportService
         }
     }
 
-    /**
-     * Parse room string into structured array
-     * e.g. "4 QUAD, 1 QUINT, 2 DBL, 1 TRIPLE"
-     */
     public function parseRoomString(string $roomStr): array
     {
         $results = [];

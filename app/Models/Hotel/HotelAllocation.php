@@ -55,6 +55,11 @@ class HotelAllocation extends Model
 
     protected $appends = [
         'room_summary_text',
+        'qty_double',
+        'qty_triple',
+        'qty_quad',
+        'qty_quint',
+        'rooms_pricing_text',
     ];
 
     public function group()
@@ -98,5 +103,39 @@ class HotelAllocation extends Model
             $parts[] = "{$r->quantity} {$r->room_type}";
         }
         return implode(', ', $parts);
+    }
+
+    public function getQtyDoubleAttribute()
+    {
+        return (int) $this->rooms->where('room_type', 'DOUBLE')->sum('quantity');
+    }
+
+    public function getQtyTripleAttribute()
+    {
+        return (int) $this->rooms->where('room_type', 'TRIPLE')->sum('quantity');
+    }
+
+    public function getQtyQuadAttribute()
+    {
+        return (int) $this->rooms->where('room_type', 'QUAD')->sum('quantity');
+    }
+
+    public function getQtyQuintAttribute()
+    {
+        return (int) $this->rooms->where('room_type', 'QUINT')->sum('quantity');
+    }
+
+    public function getRoomsPricingTextAttribute()
+    {
+        $prices = [];
+        foreach ($this->rooms as $r) {
+            if ($r->rate_sar > 0) {
+                $prices[] = "{$r->room_type}: SAR " . number_format($r->rate_sar, 0);
+            }
+        }
+        if (!empty($prices)) {
+            return implode(', ', $prices);
+        }
+        return $this->total_charge_sar > 0 ? "SAR " . number_format($this->total_charge_sar, 0) : "-";
     }
 }
