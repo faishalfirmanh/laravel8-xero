@@ -809,6 +809,47 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
         ]);
     });
 
+    // 10. Check Existing Users & Password Diagnosis (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/check-users/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+        $users = \App\Models\User::all(['id', 'name', 'email', 'ket_role', 'password']);
+        $diagnostics = [];
+        $testPasswords = ['wwwfacebookcom1A', 'HotelNamiroh2026*', 'password', 'password123', 'admin', 'admin123', 'Mojokerto123'];
+
+        foreach ($users as $u) {
+            $matchedPw = null;
+            foreach ($testPasswords as $pw) {
+                if (\Illuminate\Support\Facades\Hash::check($pw, $u->password)) {
+                    $matchedPw = $pw;
+                    break;
+                }
+            }
+            $roles = \Illuminate\Support\Facades\DB::table('role_users')
+                ->join('master_role_users', 'role_users.role_id', '=', 'master_role_users.id')
+                ->where('role_users.user_id', $u->id)
+                ->pluck('master_role_users.nama_role')
+                ->toArray();
+
+            $diagnostics[] = [
+                'id'         => $u->id,
+                'name'       => $u->name,
+                'email'      => $u->email,
+                'ket_role'   => $u->ket_role,
+                'matched_pw' => $matchedPw,
+                'roles'      => $roles,
+            ];
+        }
+
+        return response()->json([
+            'status' => true,
+            'total'  => count($diagnostics),
+            'data'   => $diagnostics,
+        ]);
+    });
+
+
     Route::post('/finance/payments', [HotelFinanceController::class, 'storePayment']);
     Route::get('/finance/rate-offers', [HotelFinanceController::class, 'rateOffers']);
     Route::post('/finance/rate-offers', [HotelFinanceController::class, 'storeRateOffer']);

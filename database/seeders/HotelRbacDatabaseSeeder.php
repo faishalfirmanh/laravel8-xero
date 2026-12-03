@@ -59,7 +59,7 @@ class HotelRbacDatabaseSeeder extends Seeder
                 ]
             );
 
-            // 4. Daftarkan / Verifikasi 4 Akun Pengguna Khusus dengan Hak Akses Sama
+            // 4. Daftarkan / Verifikasi Akun Pengguna Khusus dengan Hak Akses Sama
             $hotelUsers = [
                 [
                     'name'     => 'Tim Rihlah Hotel',
@@ -79,6 +79,11 @@ class HotelRbacDatabaseSeeder extends Seeder
                 [
                     'name'     => 'Nia Keuangan Hotel',
                     'email'    => 'nia@email.com',
+                    'password' => 'wwwfacebookcom1A',
+                ],
+                [
+                    'name'     => 'Dr. Moch Yasin',
+                    'email'    => 'yasin@namiroh.com',
                     'password' => 'wwwfacebookcom1A',
                 ],
             ];

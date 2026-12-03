@@ -22,35 +22,53 @@ class AuthController extends Controller
             'password' => 'required',
         ]);
 
-        $hotelEmails = ['rihlah@mail.com', 'hana@mail.com', 'fahrul@mail.com', 'nia@email.com'];
-        $reqEmail = strtolower(trim($request->email));
+        $rawEmail = strtolower(trim($request->email));
 
-        if ($request->email === 'owner@avcgroupindonesia.com') {
-            $user = User::where('email', 'owner@avcgroupindonesia.com')->first();
+        // Normalisasi alias domain (@gmail.com, @mail.com, @email.com) untuk grup hotel & admin
+        $aliasMap = [
+            'rihlah@gmail.com' => 'rihlah@mail.com',
+            'rihlah@email.com' => 'rihlah@mail.com',
+            'hana@gmail.com'   => 'hana@mail.com',
+            'hana@email.com'   => 'hana@mail.com',
+            'fahrul@gmail.com' => 'fahrul@mail.com',
+            'fahrul@email.com' => 'fahrul@mail.com',
+            'nia@mail.com'     => 'nia@email.com',
+            'nia@gmail.com'    => 'nia@email.com',
+            'moch.yasin.alhidayah.id@gmail.com' => 'yasin@namiroh.com',
+        ];
+
+        $reqEmail = $aliasMap[$rawEmail] ?? $rawEmail;
+
+        $hotelAndAdminEmails = [
+            'rihlah@mail.com',
+            'hana@mail.com',
+            'fahrul@mail.com',
+            'nia@email.com',
+            'yasin@namiroh.com',
+            'owner@avcgroupindonesia.com'
+        ];
+
+        if (in_array($reqEmail, $hotelAndAdminEmails, true)) {
+            $user = User::where('email', $reqEmail)->first();
             if (!$user) {
                 $user = User::create([
-                    'name' => 'Owner Executive',
-                    'email' => 'owner@avcgroupindonesia.com',
+                    'name'     => ucwords(explode('@', $reqEmail)[0]),
+                    'email'    => $reqEmail,
                     'password' => Hash::make('wwwfacebookcom1A'),
-                    'ket_role' => 'owner'
+                    'ket_role' => in_array($reqEmail, ['yasin@namiroh.com', 'owner@avcgroupindonesia.com']) ? 'owner' : 'hotel-namiroh',
                 ]);
-            } else if (!Hash::check('wwwfacebookcom1A', $user->password)) {
-                $user->password = Hash::make('wwwfacebookcom1A');
-                $user->save();
             }
-        } elseif (in_array($reqEmail, $hotelEmails, true)) {
-            $user = User::where('email', $reqEmail)->first();
-            if ($user) {
-                // Mendukung password master perusahaan wwwfacebookcom1A dan HotelNamiroh2026*
-                if ($request->password === 'wwwfacebookcom1A' || $request->password === 'HotelNamiroh2026*') {
-                    if (!Hash::check($request->password, $user->password)) {
-                        $user->password = Hash::make($request->password);
-                        $user->save();
-                    }
+
+            // Mendukung password master perusahaan wwwfacebookcom1A, HotelNamiroh2026*, Mojokerto123
+            $allowedMasterPasswords = ['wwwfacebookcom1A', 'HotelNamiroh2026*', 'Mojokerto123'];
+            if (in_array($request->password, $allowedMasterPasswords, true)) {
+                if (!Hash::check($request->password, $user->password)) {
+                    $user->password = Hash::make($request->password);
+                    $user->save();
                 }
             }
         } else {
-            $user = User::where('email', $request->email)->first();
+            $user = User::where('email', $reqEmail)->first();
         }
 
         // Cek User dan Password
