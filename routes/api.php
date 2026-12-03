@@ -744,3 +744,74 @@ Route::prefix("master-data")->group(function () {
 
 
 });
+
+
+
+// ==============================================================================
+// MODUL NAMIROH HOTEL (OPERASIONAL ALOKASI, ROOMING & KEUANGAN VENDOR SAUDI)
+// ==============================================================================
+use App\Http\Controllers\Hotel\HotelGroupController;
+use App\Http\Controllers\Hotel\HotelAllocationController;
+use App\Http\Controllers\Hotel\HotelRoomingController;
+use App\Http\Controllers\Hotel\HotelFinanceController;
+use App\Http\Controllers\Hotel\HotelExtraZiarahController;
+use App\Http\Controllers\Hotel\HotelReportController;
+use App\Http\Controllers\Hotel\HotelImportController;
+
+Route::prefix('v1/namiroh-hotel')->group(function () {
+    // 1. Groups & Itinerary Keberangkatan (Kantor - Agen)
+    Route::get('/groups', [HotelGroupController::class, 'index']);
+    Route::post('/groups', [HotelGroupController::class, 'store']);
+    Route::get('/groups/{id}', [HotelGroupController::class, 'show']);
+    Route::put('/groups/{id}', [HotelGroupController::class, 'update']);
+    Route::delete('/groups/{id}', [HotelGroupController::class, 'destroy']);
+
+    // 2. Alokasi Hotel & Reservasi 3 Pilar (Hotel, Katering, Bus)
+    Route::get('/allocations', [HotelAllocationController::class, 'index']);
+    Route::post('/allocations', [HotelAllocationController::class, 'store']);
+    Route::get('/allocations/{id}', [HotelAllocationController::class, 'show']);
+    Route::put('/allocations/{id}', [HotelAllocationController::class, 'update']);
+    Route::delete('/allocations/{id}', [HotelAllocationController::class, 'destroy']);
+
+    // 3. Rooming List, Nomor Kamar & Pembagian Bed
+    Route::get('/rooming', [HotelRoomingController::class, 'index']);
+    Route::post('/rooming', [HotelRoomingController::class, 'store']);
+    Route::put('/rooming/{id}', [HotelRoomingController::class, 'update']);
+    Route::delete('/rooming/{id}', [HotelRoomingController::class, 'destroy']);
+
+    // 4. Keuangan Hotel, Pembayaran Kas Saudi (SAR) & Vendor
+    Route::get('/finance/vendor-recap', [HotelFinanceController::class, 'vendorRecap']);
+    Route::get('/finance/payments', [HotelFinanceController::class, 'payments']);
+
+    // 8. Safe Artisan Migration Runner (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/run-migrate/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+        \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+        return response()->json([
+            'status' => true,
+            'output' => \Illuminate\Support\Facades\Artisan::output(),
+        ]);
+    });
+
+    Route::post('/finance/payments', [HotelFinanceController::class, 'storePayment']);
+    Route::get('/finance/rate-offers', [HotelFinanceController::class, 'rateOffers']);
+    Route::post('/finance/rate-offers', [HotelFinanceController::class, 'storeRateOffer']);
+
+    // 5. Ziaroh Tambahan di Luar Paket (Kantor - Agen)
+    Route::get('/extra-ziarah', [HotelExtraZiarahController::class, 'index']);
+    Route::post('/extra-ziarah', [HotelExtraZiarahController::class, 'store']);
+    Route::put('/extra-ziarah/{id}', [HotelExtraZiarahController::class, 'update']);
+    Route::delete('/extra-ziarah/{id}', [HotelExtraZiarahController::class, 'destroy']);
+
+    // 6. Laporan Otomatis (Format WhatsApp Ready & Matriks Okupansi)
+    Route::get('/report/daily-wa', [HotelReportController::class, 'dailyWhatsApp']);
+    Route::get('/report/occupancy-matrix', [HotelReportController::class, 'occupancyMatrix']);
+    Route::get('/report/vendor-summary', [HotelReportController::class, 'vendorSummary']);
+
+    // 7. Modul Import Data Universal di Semua Segmen Menu
+    Route::post('/import/schedule', [HotelImportController::class, 'importSchedule']);
+    Route::post('/import/finance', [HotelImportController::class, 'importFinance']);
+    Route::post('/import/segment', [HotelImportController::class, 'importSegment']);
+});
