@@ -18,14 +18,25 @@
         .stat-card { border-left: 5px solid #0d6efd; padding: 15px; }
         .btn-wa { background-color: #25D366; color: white; }
         .btn-wa:hover { background-color: #1ebe57; color: white; }
-        .inline-select { padding: 2px 6px; font-size: 12px; border-radius: 6px; border: 1px solid #ced4da; }
         .table th { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
         .btn-action { padding: 2px 7px; font-size: 11.5px; border-radius: 5px; }
+        
+        /* STATUS COLORS SESUAI EMAIL #297 */
+        .status-select-CONFIRMED { background-color: #0d6efd !important; color: #ffffff !important; font-weight: bold; }
+        .status-select-CHECKED_IN { background-color: #fd7e14 !important; color: #ffffff !important; font-weight: bold; }
+        .status-select-CHECKED_OUT { background-color: #6c757d !important; color: #ffffff !important; }
+        .status-select-AMEND { background-color: #ffc107 !important; color: #000000 !important; font-weight: bold; border: 1px solid #d39e00; }
+        .status-select-PENDING { background-color: #ffffff !important; color: #212529 !important; border: 1px solid #ced4da; }
+        .status-select-CANCELLED { background-color: #dc3545 !important; color: #ffffff !important; font-weight: bold; }
+
         .vendor-pill { cursor: pointer; white-space: nowrap; border-radius: 20px; font-weight: 600; font-size: 12.5px; padding: 5px 14px; margin-right: 6px; margin-bottom: 6px; border: 1px solid #dee2e6; background: #fff; color: #495057; transition: all 0.2s; }
         .vendor-pill:hover { background-color: #e9ecef; }
         .vendor-pill.active { background-color: #ffc107; color: #000; border-color: #ffc107; box-shadow: 0 2px 6px rgba(255,193,7,0.4); }
         .pills-scroller { display: flex; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
         .sub-tab-btn { font-size: 13px; font-weight: 600; padding: 6px 16px; border-radius: 20px; }
+        
+        .group-card { border: 1px solid #dee2e6; border-radius: 10px; margin-bottom: 15px; overflow: hidden; background: #fff; }
+        .group-card-header { background: #f8f9fa; border-bottom: 1px solid #dee2e6; padding: 10px 15px; font-weight: 600; }
     </style>
 </head>
 <body>
@@ -69,13 +80,13 @@
         <!-- NAVIGATION TABS -->
         <ul class="nav nav-tabs" id="hotelTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link active" id="tab-finance-btn" data-bs-toggle="tab" data-bs-target="#tab-finance" type="button">
-                    <i class="fa-solid fa-money-bill-wave me-1 text-warning"></i> Kas Saudi & Vendor (Per Vendor)
+                <button class="nav-link active" id="tab-alloc-btn" data-bs-toggle="tab" data-bs-target="#tab-alloc" type="button">
+                    <i class="fa-solid fa-bed me-1 text-primary"></i> Alokasi Hotel (Group-Centric View)
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link" id="tab-alloc-btn" data-bs-toggle="tab" data-bs-target="#tab-alloc" type="button">
-                    <i class="fa-solid fa-bed me-1 text-primary"></i> Semua Alokasi Kamar
+                <button class="nav-link" id="tab-finance-btn" data-bs-toggle="tab" data-bs-target="#tab-finance" type="button">
+                    <i class="fa-solid fa-money-bill-wave me-1 text-warning"></i> Kas Saudi & Vendor (Email #296)
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -91,12 +102,101 @@
         </ul>
 
         <div class="tab-content card p-4 border-top-0 rounded-top-0">
-            <!-- TAB 1: KAS SAUDI & VENDOR (PER VENDOR TABS + 10 KOLOM EMAIL #296) -->
-            <div class="tab-pane fade show active" id="tab-finance" role="tabpanel">
+            <!-- TAB 1: ALOKASI HOTEL (EMAIL #297: GROUPED VIEW, STATUS WARNA, SYARIKAH) -->
+            <div class="tab-pane fade show active" id="tab-alloc" role="tabpanel">
+                <!-- TOOLBAR & FILTERS -->
+                <div class="row g-2 mb-3 align-items-center">
+                    <div class="col-lg-4 col-md-6">
+                        <div class="input-group">
+                            <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                            <input type="text" id="filter-search" class="form-control" placeholder="Cari Hotel, Nama Grup, PIC, Voucher, Guide..." oninput="onSearchInput()">
+                        </div>
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <select id="filter-city" class="form-select" onchange="loadGroupCentricAllocations(1)">
+                            <option value="">Semua Kota</option>
+                            <option value="MADINAH">Madinah</option>
+                            <option value="MAKKAH">Makkah</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <select id="filter-status" class="form-select" onchange="loadGroupCentricAllocations(1)">
+                            <option value="">Semua Status</option>
+                            <option value="CONFIRMED">Confirmed (Biru)</option>
+                            <option value="CHECKED_IN">Check In (Orange)</option>
+                            <option value="CHECKED_OUT">Check Out (Abu-abu)</option>
+                            <option value="AMEND">Amend (Kuning)</option>
+                            <option value="PENDING">Pending (Putih)</option>
+                            <option value="CANCELLED">Cancelled (Merah)</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6">
+                        <select id="filter-source" class="form-select" onchange="loadGroupCentricAllocations(1)">
+                            <option value="">Kantor & Agen</option>
+                            <option value="KANTOR">Khusus Kantor</option>
+                            <option value="AGEN">Khusus Agen</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-md-3 col-6 text-end">
+                        <button class="btn btn-primary w-100 fw-bold" data-bs-toggle="modal" data-bs-target="#modalAddAllocation">
+                            <i class="fa-solid fa-plus me-1"></i> Tambah Manual
+                        </button>
+                    </div>
+                </div>
+
+                <!-- VIEW TOGGLE BUTTONS -->
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <span class="small text-muted" id="group-view-count">Memuat grup keberangkatan...</span>
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-primary active" id="btn-view-grouped" onclick="toggleViewMode('grouped')">
+                            <i class="fa-solid fa-table-cells-large me-1"></i> Tampilan Berdasarkan Grup Rombongan
+                        </button>
+                        <button class="btn btn-outline-secondary" id="btn-view-flat" onclick="toggleViewMode('flat')">
+                            <i class="fa-solid fa-list me-1"></i> Tampilan Tabel Datar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- CONTAINER GROUP-CENTRIC VIEW (EMAIL #297) -->
+                <div id="grouped-allocations-container">
+                    <div class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat rombongan hotel...</div>
+                </div>
+
+                <!-- CONTAINER FLAT TABLE VIEW -->
+                <div class="table-responsive d-none" id="flat-table-container">
+                    <table class="table table-hover table-bordered align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Grup / PIC</th>
+                                <th>Kota</th>
+                                <th>Hotel</th>
+                                <th>Check In - Out</th>
+                                <th class="text-center">Malam</th>
+                                <th>Kamar</th>
+                                <th>Syarikah & No. Res</th>
+                                <th>Status Hotel</th>
+                                <th class="text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="alloc-flat-table-body">
+                            <tr><td colspan="9" class="text-center py-4 text-muted">Memuat data alokasi...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- PAGINATION CONTROLS -->
+                <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap">
+                    <div class="text-muted small" id="pagination-info">Menampilkan data...</div>
+                    <nav><ul class="pagination pagination-sm mb-0" id="pagination-links"></ul></nav>
+                </div>
+            </div>
+
+            <!-- TAB 2: KAS SAUDI & VENDOR (PER VENDOR TABS + 10 KOLOM EMAIL #296) -->
+            <div class="tab-pane fade" id="tab-finance" role="tabpanel">
                 <!-- VENDOR TABS PILLS -->
                 <div class="card p-3 bg-light mb-3">
                     <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap">
-                        <span class="small fw-bold text-muted"><i class="fa-solid fa-building me-1 text-warning"></i>PILIH TAB VENDOR MUASSASAH (23 VENDOR RESMI TANPA ANGKA):</span>
+                        <span class="small fw-bold text-muted"><i class="fa-solid fa-building me-1 text-warning"></i>PILIH TAB VENDOR MUASSASAH (23 VENDOR RESMI):</span>
                         <div style="min-width: 280px;">
                             <select id="select-vendor-dropdown" class="form-select form-select-sm" onchange="selectVendorById(this.value)">
                                 <option value="">-- Tampilkan Semua Vendor --</option>
@@ -195,74 +295,7 @@
                 </div>
             </div>
 
-            <!-- TAB 2: SEMUA ALOKASI KAMAR (SEARCH, FILTERS, CRUD) -->
-            <div class="tab-pane fade" id="tab-alloc" role="tabpanel">
-                <div class="row g-2 mb-3 align-items-center">
-                    <div class="col-lg-4 col-md-6">
-                        <div class="input-group">
-                            <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
-                            <input type="text" id="filter-search" class="form-control" placeholder="Cari Hotel, Nama Grup, PIC, Voucher, Guide..." oninput="onSearchInput()">
-                        </div>
-                    </div>
-                    <div class="col-lg-2 col-md-3 col-6">
-                        <select id="filter-city" class="form-select" onchange="loadAllocations(1)">
-                            <option value="">Semua Kota</option>
-                            <option value="MADINAH">Madinah</option>
-                            <option value="MAKKAH">Makkah</option>
-                        </select>
-                    </div>
-                    <div class="col-lg-2 col-md-3 col-6">
-                        <select id="filter-status" class="form-select" onchange="loadAllocations(1)">
-                            <option value="">Semua Status</option>
-                            <option value="CONFIRMED">Confirmed</option>
-                            <option value="CHECKED_IN">Checked In</option>
-                            <option value="PENDING">Pending</option>
-                            <option value="CHECKED_OUT">Checked Out</option>
-                        </select>
-                    </div>
-                    <div class="col-lg-2 col-md-3 col-6">
-                        <select id="filter-meals" class="form-select" onchange="loadAllocations(1)">
-                            <option value="">Semua Meals</option>
-                            <option value="FB">FB (Full Board)</option>
-                            <option value="BB">BB (Bed & Breakfast)</option>
-                            <option value="RO">RO (Room Only)</option>
-                        </select>
-                    </div>
-                    <div class="col-lg-2 col-md-3 col-6 text-end">
-                        <button class="btn btn-primary w-100 fw-bold" data-bs-toggle="modal" data-bs-target="#modalAddAllocation">
-                            <i class="fa-solid fa-plus me-1"></i> Tambah Manual
-                        </button>
-                    </div>
-                </div>
-
-                <div class="table-responsive">
-                    <table class="table table-hover table-bordered align-middle">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Grup / PIC</th>
-                                <th>Kota</th>
-                                <th>Hotel</th>
-                                <th>Check In - Out</th>
-                                <th class="text-center">Malam</th>
-                                <th>Kamar</th>
-                                <th>Meals</th>
-                                <th>Status Hotel</th>
-                                <th class="text-center">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody id="alloc-table-body">
-                            <tr><td colspan="9" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat alokasi kamar...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap">
-                    <div class="text-muted small" id="pagination-info">Menampilkan data...</div>
-                    <nav><ul class="pagination pagination-sm mb-0" id="pagination-links"></ul></nav>
-                </div>
-            </div>
-
-            <!-- TAB 3: LAPORAN WA (EMAIL #295: DIPILAH KANTOR VS AGEN & DEDUPLIKASI) -->
+            <!-- TAB 3: LAPORAN WA (EMAIL #295) -->
             <div class="tab-pane fade" id="tab-wa" role="tabpanel">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">
                     <h5 class="fw-bold mb-0 text-success"><i class="fa-brands fa-whatsapp me-2"></i>Laporan Harian WhatsApp Terpilah (Email #295)</h5>
@@ -273,7 +306,7 @@
                     </div>
                 </div>
 
-                <!-- SUB-TABS: PEMISAHAN KANTOR VS AGEN (SESUAI EMAIL #295) -->
+                <!-- SUB-TABS: PEMISAHAN KANTOR VS AGEN (EMAIL #295) -->
                 <div class="btn-group mb-3" role="group">
                     <button type="button" class="btn btn-primary sub-tab-btn active" id="btn-subtab-all" onclick="setReportSource('')">
                         <i class="fa-solid fa-layer-group me-1"></i> Semua Rombongan
@@ -385,9 +418,9 @@
                                 </select>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label fw-bold">Vendor Muassasah</label>
+                                <label class="form-label fw-bold">Vendor Muassasah (Syarikah)</label>
                                 <select name="supplier_id" id="add-alloc-supplier-id" class="form-select">
-                                    <option value="">-- Pilih Vendor --</option>
+                                    <option value="">-- Pilih Syarikah --</option>
                                 </select>
                             </div>
                             <div class="col-md-4">
@@ -419,9 +452,12 @@
                             <div class="col-md-4">
                                 <label class="form-label fw-bold">Status Reservasi</label>
                                 <select name="reservation_hotel_status" class="form-select">
-                                    <option value="CONFIRMED">CONFIRMED</option>
-                                    <option value="PENDING">PENDING</option>
-                                    <option value="CHECKED_IN">CHECKED_IN</option>
+                                    <option value="CONFIRMED">CONFIRMED (Biru)</option>
+                                    <option value="CHECKED_IN">CHECK IN (Orange)</option>
+                                    <option value="CHECKED_OUT">CHECK OUT (Abu-abu)</option>
+                                    <option value="AMEND">AMEND (Kuning)</option>
+                                    <option value="PENDING">PENDING (Putih)</option>
+                                    <option value="CANCELLED">CANCELLED (Merah)</option>
                                 </select>
                             </div>
                             <div class="col-md-4">
@@ -429,13 +465,17 @@
                                 <input type="text" name="voucher_number" class="form-control" placeholder="Contoh: 794, 244, CONF-RAHA">
                             </div>
 
-                            <div class="col-md-6">
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">Program Berapa Hari</label>
+                                <input type="text" name="duration_days" class="form-control" placeholder="Contoh: 12D, 14D, 16D">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">Rute Penerbangan</label>
+                                <input type="text" name="flight_route" class="form-control" placeholder="Contoh: GASOCMED, JT JEDSUB">
+                            </div>
+                            <div class="col-md-4">
                                 <label class="form-label fw-bold">Nama Pemandu / Guide</label>
                                 <input type="text" name="guide_name" class="form-control" placeholder="Nama Muthowwif pendamping">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-bold">Total Biaya Program (SAR)</label>
-                                <input type="number" step="0.01" name="total_charge_sar" class="form-control" placeholder="Contoh: 15500.00">
                             </div>
 
                             <div class="col-12">
@@ -579,14 +619,36 @@
         let currentPage = 1;
         let currentVendorId = '';
         let currentReportSource = '';
+        let viewMode = 'grouped'; // 'grouped' (Email #297) or 'flat'
         let allSuppliersList = [];
         let allVendorRecapList = [];
 
         function onSearchInput() {
             clearTimeout(searchTimeout);
             searchTimeout = setTimeout(() => {
-                loadAllocations(1);
+                if (viewMode === 'grouped') {
+                    loadGroupCentricAllocations(1);
+                } else {
+                    loadAllocations(1);
+                }
             }, 300);
+        }
+
+        function toggleViewMode(mode) {
+            viewMode = mode;
+            if (mode === 'grouped') {
+                document.getElementById('btn-view-grouped').classList.add('active', 'btn-outline-primary');
+                document.getElementById('btn-view-flat').classList.remove('active', 'btn-outline-primary');
+                document.getElementById('grouped-allocations-container').classList.remove('d-none');
+                document.getElementById('flat-table-container').classList.add('d-none');
+                loadGroupCentricAllocations(currentPage);
+            } else {
+                document.getElementById('btn-view-flat').classList.add('active', 'btn-outline-primary');
+                document.getElementById('btn-view-grouped').classList.remove('active', 'btn-outline-primary');
+                document.getElementById('flat-table-container').classList.remove('d-none');
+                document.getElementById('grouped-allocations-container').classList.add('d-none');
+                loadAllocations(currentPage);
+            }
         }
 
         function calculateNights() {
@@ -598,8 +660,272 @@
             }
         }
 
+        // HELPER WARNA STATUS SESUAI EMAIL #297
+        function getStatusBadgeClass(status) {
+            switch(status) {
+                case 'CONFIRMED': return 'status-select-CONFIRMED';
+                case 'CHECKED_IN': return 'status-select-CHECKED_IN';
+                case 'CHECKED_OUT': return 'status-select-CHECKED_OUT';
+                case 'AMEND': return 'status-select-AMEND';
+                case 'PENDING': return 'status-select-PENDING';
+                case 'CANCELLED': return 'status-select-CANCELLED';
+                default: return 'status-select-CONFIRMED';
+            }
+        }
+
         // =========================================================================
-        // 1. TAB KAS SAUDI & VENDOR (PER VENDOR TABS & 10 KOLOM EMAIL #296)
+        // 1. GROUP-CENTRIC VIEW TAB (EMAIL #297: GROUPED, MADINAH & MAKKAH SEJAJAR)
+        // =========================================================================
+        function loadGroupCentricAllocations(page = 1) {
+            currentPage = page;
+            const container = document.getElementById('grouped-allocations-container');
+            container.innerHTML = '<div class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat data rombongan hotel...</div>';
+
+            const keyword = document.getElementById('filter-search').value.trim();
+            const city = document.getElementById('filter-city').value;
+            const status = document.getElementById('filter-status').value;
+            const source = document.getElementById('filter-source').value;
+
+            let url = `/api/v1/namiroh-hotel/groups-allocations?page=${page}&per_page=12`;
+            if (keyword) url += `&search=${encodeURIComponent(keyword)}`;
+            if (city) url += `&city=${encodeURIComponent(city)}`;
+            if (status) url += `&status=${encodeURIComponent(status)}`;
+            if (source) url += `&source_category=${encodeURIComponent(source)}`;
+
+            fetch(url, { headers: { 'Accept': 'application/json' } })
+                .then(r => r.json()).then(res => {
+                    const paginated = res.data || {};
+                    const groups = paginated.data || [];
+                    const total = paginated.total || 0;
+                    const from = paginated.from || 0;
+                    const to = paginated.to || 0;
+                    const lastPage = paginated.last_page || 1;
+
+                    document.getElementById('group-view-count').innerText = `Menampilkan ${from} - ${to} dari ${total.toLocaleString()} grup keberangkatan`;
+                    document.getElementById('pagination-info').innerText = `Halaman ${currentPage} dari ${lastPage} (${total.toLocaleString()} total rombongan)`;
+
+                    if (groups.length > 0) {
+                        let html = '';
+                        groups.forEach(g => {
+                            const depDate = g.departure_date ? g.departure_date.substring(0, 10) : '-';
+                            const allocs = g.allocations || [];
+                            const dur = g.duration_days ? ` (${g.duration_days})` : '';
+                            const route = g.flight_route ? ` | RUTE: ${g.flight_route}` : '';
+                            const guide = g.guide_name ? ` | GUIDE: ${g.guide_name}` : '';
+                            const srcBadge = g.source_category === 'KANTOR' ? 'bg-primary' : 'bg-secondary';
+
+                            let allocRows = '';
+                            if (allocs.length > 0) {
+                                allocs.forEach(a => {
+                                    const cIn = a.check_in ? a.check_in.substring(0, 10) : '-';
+                                    const cOut = a.check_out ? a.check_out.substring(0, 10) : '-';
+                                    const cityBadge = a.city === 'MADINAH' ? 'badge-madinah' : 'badge-makkah';
+                                    const supName = a.supplier ? a.supplier.name : 'Muassasah Saudi';
+                                    const voucherText = a.voucher_number ? `No. Res: <b>${a.voucher_number}</b>` : '-';
+                                    const statusClass = getStatusBadgeClass(a.reservation_hotel_status);
+
+                                    allocRows += `
+                                        <tr id="row-alloc-${a.id}">
+                                            <td style="width: 10%;"><span class="badge ${cityBadge}">${a.city}</span></td>
+                                            <td style="width: 18%;" class="fw-bold">${a.hotel_name_raw}</td>
+                                            <td style="width: 15%;"><small>${cIn} s/d<br>${cOut} (${a.total_nights}N)</small></td>
+                                            <td style="width: 14%;"><small class="fw-semibold">${a.room_summary_text || '-'}</small></td>
+                                            <td style="width: 18%;">
+                                                <small class="d-block text-primary fw-semibold">${supName}</small>
+                                                <small class="text-muted">${voucherText}</small>
+                                            </td>
+                                            <td style="width: 8%;">
+                                                <select class="form-select inline-select" onchange="inlineUpdateMeals(${a.id}, this.value)">
+                                                    <option value="FB" ${a.meals_plan === 'FB' ? 'selected' : ''}>FB</option>
+                                                    <option value="BB" ${a.meals_plan === 'BB' ? 'selected' : ''}>BB</option>
+                                                    <option value="RO" ${a.meals_plan === 'RO' ? 'selected' : ''}>RO</option>
+                                                </select>
+                                            </td>
+                                            <td style="width: 12%;">
+                                                <select class="form-select inline-select ${statusClass}" onchange="inlineUpdateStatusWithColor(this, ${a.id})">
+                                                    <option value="CONFIRMED" ${a.reservation_hotel_status === 'CONFIRMED' ? 'selected' : ''}>CONFIRMED</option>
+                                                    <option value="CHECKED_IN" ${a.reservation_hotel_status === 'CHECKED_IN' ? 'selected' : ''}>CHECK IN</option>
+                                                    <option value="CHECKED_OUT" ${a.reservation_hotel_status === 'CHECKED_OUT' ? 'selected' : ''}>CHECK OUT</option>
+                                                    <option value="AMEND" ${a.reservation_hotel_status === 'AMEND' ? 'selected' : ''}>AMEND</option>
+                                                    <option value="PENDING" ${a.reservation_hotel_status === 'PENDING' ? 'selected' : ''}>PENDING</option>
+                                                    <option value="CANCELLED" ${a.reservation_hotel_status === 'CANCELLED' ? 'selected' : ''}>CANCELLED</option>
+                                                </select>
+                                            </td>
+                                            <td style="width: 5%;" class="text-center">
+                                                <button class="btn btn-outline-danger btn-action" title="Hapus (Wajib Alasan)" onclick="deleteAllocationWithReason(${a.id})">
+                                                    <i class="fa-solid fa-trash"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    `;
+                                });
+                            } else {
+                                allocRows = '<tr><td colspan="8" class="text-center text-muted py-2 small">Belum ada alokasi hotel untuk rombongan ini.</td></tr>';
+                            }
+
+                            html += `
+                                <div class="group-card shadow-sm mb-3">
+                                    <div class="group-card-header d-flex justify-content-between align-items-center flex-wrap">
+                                        <div>
+                                            <span class="badge ${srcBadge} me-1">${g.source_category || 'AGEN'}</span>
+                                            <span class="text-primary fw-bold fs-6">${g.group_name || g.group_code}</span>
+                                            <span class="text-dark fw-bold">${dur}</span>
+                                            <span class="badge bg-dark ms-2">${g.total_pax || 0} PAX</span>
+                                            <small class="text-muted ms-2"><i class="fa-regular fa-calendar me-1"></i>KEB: <b>${depDate}</b>${route}${guide}</small>
+                                        </div>
+                                        <div>
+                                            <button class="btn btn-sm btn-outline-danger btn-action" title="Hapus Rombongan" onclick="deleteGroupWithReason(${g.id}, '${g.group_name || g.group_code}')">
+                                                <i class="fa-solid fa-trash me-1"></i> Hapus Grup
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="table-responsive p-0 m-0">
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Kota</th>
+                                                    <th>Hotel</th>
+                                                    <th>Check In - Out</th>
+                                                    <th>Komposisi Kamar</th>
+                                                    <th>Syarikah & No. Reservasi</th>
+                                                    <th>Meals</th>
+                                                    <th>Status (Warna Email #297)</th>
+                                                    <th class="text-center">Aksi</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>${allocRows}</tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            `;
+                        });
+
+                        container.innerHTML = html;
+                        renderPaginationLinks(currentPage, lastPage);
+                    } else {
+                        container.innerHTML = '<div class="alert alert-light text-center py-4">Tidak ada data rombongan yang sesuai filter pencarian.</div>';
+                        document.getElementById('pagination-links').innerHTML = '';
+                    }
+                });
+        }
+
+        // STATUS COLOR CHANGER (EMAIL #297)
+        function inlineUpdateStatusWithColor(selectEl, id) {
+            const status = selectEl.value;
+            // Ganti class visual seketika
+            selectEl.className = 'form-select inline-select ' + getStatusBadgeClass(status);
+
+            fetch(`/api/v1/namiroh-hotel/allocations/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({ reservation_hotel_status: status })
+            }).then(r => r.json()).then(res => {
+                if (res.status) {
+                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `Status diubah: ${status}`, showConfirmButton: false, timer: 1500 });
+                }
+            });
+        }
+
+        // DELETE GROUP WITH MANDATORY REASON
+        function deleteGroupWithReason(id, name) {
+            Swal.fire({
+                title: 'Hapus Rombongan Ini?',
+                text: `Sesuai SOP, wajib mencantumkan alasan penghapusan rombongan '${name}':`,
+                icon: 'warning',
+                input: 'textarea',
+                inputLabel: 'Alasan Penghapusan (Wajib Minimal 3 Karakter):',
+                inputPlaceholder: 'Tuliskan alasan pembatalan rombongan...',
+                showCancelButton: true,
+                confirmButtonColor: '#dc3545',
+                confirmButtonText: 'Ya, Hapus Grup',
+                cancelButtonText: 'Batal',
+                inputValidator: (v) => { if (!v || v.trim().length < 3) return 'Alasan wajib diisi (minimal 3 karakter)!'; }
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    fetch(`/api/v1/namiroh-hotel/groups/${id}`, {
+                        method: 'DELETE',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ reason: res.value.trim() })
+                    })
+                    .then(r => r.json()).then(r => {
+                        if (r.status) {
+                            Swal.fire({ icon: 'success', title: 'Terhapus!', text: 'Grup rombongan berhasil dihapus.', timer: 2000, showConfirmButton: false });
+                            loadGroupCentricAllocations(currentPage);
+                            loadOverallStats();
+                        }
+                    });
+                }
+            });
+        }
+
+        // DELETE ALLOCATION WITH MANDATORY REASON
+        function deleteAllocationWithReason(id) {
+            Swal.fire({
+                title: 'Hapus Alokasi Hotel?',
+                text: 'Sesuai SOP, wajib mencantumkan alasan penghapusan alokasi ini:',
+                icon: 'warning',
+                input: 'textarea',
+                inputLabel: 'Alasan Penghapusan (Wajib Minimal 3 Karakter):',
+                inputPlaceholder: 'Tuliskan alasan penghapusan secara rinci...',
+                showCancelButton: true,
+                confirmButtonColor: '#dc3545',
+                confirmButtonText: 'Ya, Hapus Data',
+                cancelButtonText: 'Batal',
+                inputValidator: (v) => { if (!v || v.trim().length < 3) return 'Alasan wajib diisi (minimal 3 karakter)!'; }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    fetch(`/api/v1/namiroh-hotel/allocations/${id}`, {
+                        method: 'DELETE',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ reason: result.value.trim() })
+                    })
+                    .then(r => r.json()).then(res => {
+                        if (res.status) {
+                            Swal.fire({ icon: 'success', title: 'Terhapus!', text: 'Alokasi dan log audit berhasil dicatat.', timer: 2000, showConfirmButton: false });
+                            const row = document.getElementById(`row-alloc-${id}`);
+                            if (row) row.remove();
+                            loadOverallStats();
+                        }
+                    });
+                }
+            });
+        }
+
+        function deletePaymentWithReason(id) {
+            Swal.fire({
+                title: 'Hapus Pembayaran Kas Ini?',
+                text: 'Sesuai SOP, wajib mencantumkan alasan penghapusan mutasi kas ini:',
+                icon: 'warning',
+                input: 'textarea',
+                inputLabel: 'Alasan Penghapusan (Wajib Minimal 3 Karakter):',
+                inputPlaceholder: 'Tuliskan alasan mengapa pembayaran ini dihapus...',
+                showCancelButton: true,
+                confirmButtonColor: '#dc3545',
+                confirmButtonText: 'Ya, Hapus Data',
+                cancelButtonText: 'Batal',
+                inputValidator: (v) => { if (!v || v.trim().length < 3) return 'Alasan wajib diisi (minimal 3 karakter)!'; }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    fetch(`/api/v1/namiroh-hotel/finance/payments/${id}`, {
+                        method: 'DELETE',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ reason: result.value.trim() })
+                    })
+                    .then(r => r.json()).then(res => {
+                        if (res.status) {
+                            Swal.fire({ icon: 'success', title: 'Terhapus!', text: 'Pembayaran kas berhasil dihapus.', timer: 2000, showConfirmButton: false });
+                            const row = document.getElementById(`row-pay-${id}`);
+                            if (row) row.remove();
+                            loadVendorRecap();
+                            loadOverallStats();
+                        }
+                    });
+                }
+            });
+        }
+
+        // =========================================================================
+        // 2. TAB KAS SAUDI & VENDOR (PER VENDOR TABS & 10 KOLOM EMAIL #296)
         // =========================================================================
         function loadSuppliersAndTabs() {
             fetch('/api/v1/namiroh-hotel/finance/suppliers', { headers: { 'Accept': 'application/json' } })
@@ -615,9 +941,9 @@
                     let pillsHtml = '<button class="vendor-pill active" id="pill-all" onclick="selectVendorById(\'\')">Semua Vendor</button>';
 
                     allSuppliersList.forEach((s) => {
-                        selectHtml += `<option value="${s.id}">${s.name} (${s.supplier_code})</option>`;
-                        modalHtml += `<option value="${s.id}">${s.name} (${s.supplier_code})</option>`;
-                        pillsHtml += `<button class="vendor-pill" id="pill-${s.id}" onclick="selectVendorById(${s.id})">${s.supplier_code}</button>`;
+                        selectHtml += `<option value="${s.id}">${s.name}</option>`;
+                        modalHtml += `<option value="${s.id}">${s.name}</option>`;
+                        pillsHtml += `<button class="vendor-pill" id="pill-${s.id}" onclick="selectVendorById(${s.id})">${s.name}</button>`;
                     });
 
                     selectEl.innerHTML = selectHtml;
@@ -638,7 +964,7 @@
             if (currentVendorId) {
                 const rec = allVendorRecapList.find(v => String(v.supplier_id) === String(currentVendorId));
                 if (rec) {
-                    document.getElementById('lbl-vendor-name').innerText = `${rec.supplier_name} (${rec.supplier_code})`;
+                    document.getElementById('lbl-vendor-name').innerText = rec.supplier_name;
                     document.getElementById('lbl-vendor-charge').innerText = Number(rec.total_charge_sar).toLocaleString();
                     document.getElementById('lbl-vendor-transfer').innerText = Number(rec.paid_transfer_sar).toLocaleString();
                     document.getElementById('lbl-vendor-cash').innerText = Number(rec.paid_cash_saudi_sar).toLocaleString();
@@ -658,12 +984,11 @@
                 document.getElementById('lbl-vendor-due').innerText = Math.round(totDue).toLocaleString();
             }
 
-            // Load 10-Column Allocations Table and Payments for this Vendor
             loadVendorAllocations10Col();
             loadVendorPayments();
         }
 
-        // LOAD 10-COLUMN ALLOCATIONS TABLE ACCORDING TO EMAIL #296
+        // LOAD 10-COLUMN ALLOCATIONS TABLE (EMAIL #296)
         function loadVendorAllocations10Col() {
             const tbody = document.getElementById('vendor-alloc-table-body');
             tbody.innerHTML = '<tr><td colspan="11" class="text-center py-3 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat alokasi kamar vendor...</td></tr>';
@@ -679,7 +1004,9 @@
                     if (items.length > 0) {
                         tbody.innerHTML = items.map(a => {
                             const grpName = a.group?.group_name || a.group?.group_code || '-';
-                            const isConfirmed = a.reservation_hotel_status === 'CONFIRMED' || a.reservation_hotel_status === 'CHECKED_IN';
+                            const cIn = a.check_in ? a.check_in.substring(0, 10) : '-';
+                            const cOut = a.check_out ? a.check_out.substring(0, 10) : '-';
+                            const statusClass = getStatusBadgeClass(a.reservation_hotel_status);
 
                             return `
                                 <tr id="row-vendor-alloc-${a.id}">
@@ -688,15 +1015,18 @@
                                         ${a.voucher_number ? `<br><small class="text-muted">Voucher: ${a.voucher_number}</small>` : ''}
                                     </td>
                                     <td>
-                                        <select class="form-select inline-select" onchange="inlineUpdateStatus(${a.id}, this.value)">
-                                            <option value="CONFIRMED" ${isConfirmed ? 'selected' : ''}>CONFIRMED</option>
-                                            <option value="PENDING" ${!isConfirmed ? 'selected' : ''}>BELUM CONFIRM</option>
-                                            <option value="CHECKED_IN" ${a.reservation_hotel_status === 'CHECKED_IN' ? 'selected' : ''}>CHECKED IN</option>
+                                        <select class="form-select inline-select ${statusClass}" onchange="inlineUpdateStatusWithColor(this, ${a.id})">
+                                            <option value="CONFIRMED" ${a.reservation_hotel_status === 'CONFIRMED' ? 'selected' : ''}>CONFIRMED</option>
+                                            <option value="CHECKED_IN" ${a.reservation_hotel_status === 'CHECKED_IN' ? 'selected' : ''}>CHECK IN</option>
+                                            <option value="CHECKED_OUT" ${a.reservation_hotel_status === 'CHECKED_OUT' ? 'selected' : ''}>CHECK OUT</option>
+                                            <option value="AMEND" ${a.reservation_hotel_status === 'AMEND' ? 'selected' : ''}>AMEND</option>
+                                            <option value="PENDING" ${a.reservation_hotel_status === 'PENDING' ? 'selected' : ''}>PENDING</option>
+                                            <option value="CANCELLED" ${a.reservation_hotel_status === 'CANCELLED' ? 'selected' : ''}>CANCELLED</option>
                                         </select>
                                     </td>
                                     <td><b>${a.hotel_name_raw}</b> <small class="badge ${a.city === 'MADINAH' ? 'badge-madinah' : 'badge-makkah'}">${a.city}</small></td>
-                                    <td>${a.check_in ? a.check_in.substring(0, 10) : '-'}</td>
-                                    <td>${a.check_out ? a.check_out.substring(0, 10) : '-'} <small class="text-muted">(${a.total_nights}N)</small></td>
+                                    <td>${cIn}</td>
+                                    <td>${cOut} <small class="text-muted">(${a.total_nights}N)</small></td>
                                     <td class="text-center fw-bold">${a.qty_double || 0}</td>
                                     <td class="text-center fw-bold">${a.qty_triple || 0}</td>
                                     <td class="text-center fw-bold">${a.qty_quad || 0}</td>
@@ -717,7 +1047,6 @@
                 });
         }
 
-        // LOAD PAYMENTS TABLE
         function loadVendorPayments() {
             const tbody = document.getElementById('payment-table-body');
             tbody.innerHTML = '<tr><td colspan="7" class="text-center py-3 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat riwayat kas...</td></tr>';
@@ -783,97 +1112,6 @@
             new bootstrap.Modal(document.getElementById('modalAddPayment')).show();
         }
 
-        // =========================================================================
-        // 2. ALLOCATION MANAGEMENT (ALL ALLOCATIONS TAB)
-        // =========================================================================
-        function loadAllocations(page = 1) {
-            currentPage = page;
-            const tbody = document.getElementById('alloc-table-body');
-            tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat alokasi kamar...</td></tr>';
-
-            const keyword = document.getElementById('filter-search').value.trim();
-            const city = document.getElementById('filter-city').value;
-            const status = document.getElementById('filter-status').value;
-            const meals = document.getElementById('filter-meals').value;
-
-            let url = `/api/v1/namiroh-hotel/allocations?page=${page}&per_page=20`;
-            if (keyword) url += `&search=${encodeURIComponent(keyword)}`;
-            if (city) url += `&city=${encodeURIComponent(city)}`;
-            if (status) url += `&reservation_hotel_status=${encodeURIComponent(status)}`;
-            if (meals) url += `&meals_plan=${encodeURIComponent(meals)}`;
-
-            fetch(url, { headers: { 'Accept': 'application/json' } })
-                .then(res => res.json()).then(res => {
-                    const paginated = res.data || {};
-                    const items = paginated.data || [];
-                    const total = paginated.total || 0;
-                    const from = paginated.from || 0;
-                    const to = paginated.to || 0;
-                    const lastPage = paginated.last_page || 1;
-
-                    document.getElementById('pagination-info').innerText = `Menampilkan ${from} - ${to} dari ${total.toLocaleString()} data`;
-
-                    if (items.length > 0) {
-                        tbody.innerHTML = items.map(a => {
-                            const grpName = a.group?.group_name || a.group?.group_code || '-';
-                            const cityBadge = a.city === 'MADINAH' ? 'badge-madinah' : 'badge-makkah';
-
-                            return `
-                                <tr id="row-alloc-${a.id}">
-                                    <td>
-                                        <div class="fw-bold text-dark">${grpName}</div>
-                                        <small class="text-muted">${a.voucher_number || '-'}</small>
-                                    </td>
-                                    <td><span class="badge ${cityBadge}">${a.city}</span></td>
-                                    <td class="fw-semibold">${a.hotel_name_raw}</td>
-                                    <td><small>${a.check_in ? a.check_in.substring(0, 10) : '-'} s/d<br>${a.check_out ? a.check_out.substring(0, 10) : '-'}</small></td>
-                                    <td class="text-center"><span class="badge bg-light text-dark border">${a.total_nights}N</span></td>
-                                    <td><small>${a.room_summary_text || '-'}</small></td>
-                                    <td>
-                                        <select class="form-select inline-select" onchange="inlineUpdateMeals(${a.id}, this.value)">
-                                            <option value="FB" ${a.meals_plan === 'FB' ? 'selected' : ''}>FB</option>
-                                            <option value="BB" ${a.meals_plan === 'BB' ? 'selected' : ''}>BB</option>
-                                            <option value="RO" ${a.meals_plan === 'RO' ? 'selected' : ''}>RO</option>
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <select class="form-select inline-select" onchange="inlineUpdateStatus(${a.id}, this.value)">
-                                            <option value="CONFIRMED" ${a.reservation_hotel_status === 'CONFIRMED' ? 'selected' : ''}>CONFIRMED</option>
-                                            <option value="CHECKED_IN" ${a.reservation_hotel_status === 'CHECKED_IN' ? 'selected' : ''}>CHECKED_IN</option>
-                                            <option value="PENDING" ${a.reservation_hotel_status === 'PENDING' ? 'selected' : ''}>PENDING</option>
-                                            <option value="CHECKED_OUT" ${a.reservation_hotel_status === 'CHECKED_OUT' ? 'selected' : ''}>CHECKED_OUT</option>
-                                        </select>
-                                    </td>
-                                    <td class="text-center">
-                                        <div class="btn-group btn-group-sm">
-                                            <button class="btn btn-outline-info btn-action" title="Detail" onclick="viewDetail(${a.id})"><i class="fa-solid fa-eye"></i></button>
-                                            <button class="btn btn-outline-danger btn-action" title="Hapus (Wajib Alasan)" onclick="deleteAllocationWithReason(${a.id})"><i class="fa-solid fa-trash"></i></button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            `;
-                        }).join('');
-
-                        renderPaginationLinks(currentPage, lastPage);
-                    } else {
-                        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">Tidak ada data alokasi.</td></tr>';
-                    }
-                });
-        }
-
-        function renderPaginationLinks(current, totalPages) {
-            const container = document.getElementById('pagination-links');
-            if (totalPages <= 1) { container.innerHTML = ''; return; }
-            let html = `<li class="page-item ${current === 1 ? 'disabled' : ''}"><button class="page-link" onclick="loadAllocations(${current - 1})">Prev</button></li>`;
-            let start = Math.max(1, current - 2);
-            let end = Math.min(totalPages, current + 2);
-            for (let i = start; i <= end; i++) {
-                html += `<li class="page-item ${i === current ? 'active' : ''}"><button class="page-link" onclick="loadAllocations(${i})">${i}</button></li>`;
-            }
-            html += `<li class="page-item ${current === totalPages ? 'disabled' : ''}"><button class="page-link" onclick="loadAllocations(${current + 1})">Next</button></li>`;
-            container.innerHTML = html;
-        }
-
         function inlineUpdateMeals(id, mealsPlan) {
             fetch(`/api/v1/namiroh-hotel/allocations/${id}`, {
                 method: 'PUT',
@@ -886,106 +1124,21 @@
             });
         }
 
-        function inlineUpdateStatus(id, status) {
-            fetch(`/api/v1/namiroh-hotel/allocations/${id}`, {
+        function inlineUpdatePaymentMethod(id, method) {
+            fetch(`/api/v1/namiroh-hotel/finance/payments/${id}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                body: JSON.stringify({ reservation_hotel_status: status })
+                body: JSON.stringify({ payment_method: method })
             }).then(r => r.json()).then(res => {
                 if (res.status) {
-                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Status diperbarui!', showConfirmButton: false, timer: 1500 });
+                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Metode diperbarui!', showConfirmButton: false, timer: 1500 });
+                    loadVendorRecap();
                 }
             });
         }
 
         // =========================================================================
-        // 3. MANDATORY DELETION AUDIT TRAIL ACROSS ALL DELETES
-        // =========================================================================
-        function deleteAllocationWithReason(id) {
-            Swal.fire({
-                title: 'Hapus Alokasi Hotel?',
-                text: 'Sesuai SOP, wajib mencantumkan alasan penghapusan alokasi ini:',
-                icon: 'warning',
-                input: 'textarea',
-                inputLabel: 'Alasan Penghapusan (Wajib Minimal 3 Karakter):',
-                inputPlaceholder: 'Tuliskan alasan penghapusan secara rinci...',
-                showCancelButton: true,
-                confirmButtonColor: '#dc3545',
-                cancelButtonColor: '#6c757d',
-                confirmButtonText: 'Ya, Hapus Data',
-                cancelButtonText: 'Batal',
-                inputValidator: (value) => {
-                    if (!value || value.trim().length < 3) {
-                        return 'Alasan penghapusan wajib diisi (minimal 3 karakter)!';
-                    }
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    const reason = result.value.trim();
-                    fetch(`/api/v1/namiroh-hotel/allocations/${id}`, {
-                        method: 'DELETE',
-                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                        body: JSON.stringify({ reason: reason })
-                    })
-                    .then(r => r.json()).then(res => {
-                        if (res.status) {
-                            Swal.fire({ icon: 'success', title: 'Terhapus!', text: 'Alokasi dan log alasan audit berhasil dicatat.', timer: 2000, showConfirmButton: false });
-                            const row = document.getElementById(`row-alloc-${id}`);
-                            if (row) row.remove();
-                            const vrow = document.getElementById(`row-vendor-alloc-${id}`);
-                            if (vrow) vrow.remove();
-                            loadOverallStats();
-                        } else {
-                            Swal.fire('Gagal', res.message || 'Gagal menghapus.', 'error');
-                        }
-                    });
-                }
-            });
-        }
-
-        function deletePaymentWithReason(id) {
-            Swal.fire({
-                title: 'Hapus Pembayaran Kas Ini?',
-                text: 'Sesuai SOP, wajib mencantumkan alasan penghapusan mutasi kas ini:',
-                icon: 'warning',
-                input: 'textarea',
-                inputLabel: 'Alasan Penghapusan (Wajib Minimal 3 Karakter):',
-                inputPlaceholder: 'Tuliskan alasan mengapa pembayaran ini dihapus...',
-                showCancelButton: true,
-                confirmButtonColor: '#dc3545',
-                cancelButtonColor: '#6c757d',
-                confirmButtonText: 'Ya, Hapus Data',
-                cancelButtonText: 'Batal',
-                inputValidator: (value) => {
-                    if (!value || value.trim().length < 3) {
-                        return 'Alasan penghapusan wajib diisi (minimal 3 karakter)!';
-                    }
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    const reason = result.value.trim();
-                    fetch(`/api/v1/namiroh-hotel/finance/payments/${id}`, {
-                        method: 'DELETE',
-                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                        body: JSON.stringify({ reason: reason })
-                    })
-                    .then(r => r.json()).then(res => {
-                        if (res.status) {
-                            Swal.fire({ icon: 'success', title: 'Terhapus!', text: 'Pembayaran kas berhasil dihapus.', timer: 2000, showConfirmButton: false });
-                            const row = document.getElementById(`row-pay-${id}`);
-                            if (row) row.remove();
-                            loadVendorRecap();
-                            loadOverallStats();
-                        } else {
-                            Swal.fire('Gagal', res.message || 'Gagal menghapus', 'error');
-                        }
-                    });
-                }
-            });
-        }
-
-        // =========================================================================
-        // 4. LAPORAN WA (EMAIL #295: SUBTABS KANTOR VS AGEN & DEDUPLIKASI)
+        // 3. SUBMIT FORMS & REPORT GENERATION
         // =========================================================================
         function setReportSource(src) {
             currentReportSource = src;
@@ -1034,12 +1187,22 @@
             });
         }
 
-        // =========================================================================
-        // 5. DETAIL & MODAL HANDLERS
-        // =========================================================================
+        function renderPaginationLinks(current, totalPages) {
+            const container = document.getElementById('pagination-links');
+            if (totalPages <= 1) { container.innerHTML = ''; return; }
+            let html = `<li class="page-item ${current === 1 ? 'disabled' : ''}"><button class="page-link" onclick="loadGroupCentricAllocations(${current - 1})">Prev</button></li>`;
+            let start = Math.max(1, current - 2);
+            let end = Math.min(totalPages, current + 2);
+            for (let i = start; i <= end; i++) {
+                html += `<li class="page-item ${i === current ? 'active' : ''}"><button class="page-link" onclick="loadGroupCentricAllocations(${i})">${i}</button></li>`;
+            }
+            html += `<li class="page-item ${current === totalPages ? 'disabled' : ''}"><button class="page-link" onclick="loadGroupCentricAllocations(${current + 1})">Next</button></li>`;
+            container.innerHTML = html;
+        }
+
         function viewDetail(id) {
             const modalBody = document.getElementById('detail-modal-body');
-            modalBody.innerHTML = '<div class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat detail alokasi...</div>';
+            modalBody.innerHTML = '<div class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat detail...</div>';
             new bootstrap.Modal(document.getElementById('modalDetailAllocation')).show();
 
             fetch(`/api/v1/namiroh-hotel/allocations/${id}`, { headers: { 'Accept': 'application/json' } })
@@ -1076,7 +1239,7 @@
                                     <h6 class="fw-bold text-dark mt-2"><i class="fa-solid fa-door-open me-1"></i> Rincian Kamar</h6>
                                     <table class="table table-sm table-bordered">
                                         <thead class="table-light"><tr><th>Tipe Kamar</th><th>Kuantitas</th><th>Durasi</th><th>Subtotal Biaya</th></tr></thead>
-                                        <tbody>${roomRows || '<tr><td colspan="4" class="text-center text-muted">Belum ada rincian kamar fisik.</td></tr>'}</tbody>
+                                        <tbody>${roomRows || '<tr><td colspan="4" class="text-center text-muted">Belum ada rincian kamar.</td></tr>'}</tbody>
                                     </table>
                                 </div>
                             </div>
@@ -1186,8 +1349,9 @@
                 meals_plan: form.meals_plan.value,
                 reservation_hotel_status: form.reservation_hotel_status.value,
                 voucher_number: form.voucher_number.value,
+                duration_days: form.duration_days.value,
+                flight_route: form.flight_route.value,
                 guide_name: form.guide_name.value,
-                total_charge_sar: parseFloat(form.total_charge_sar.value) || 0,
                 rooms: rooms
             };
 
@@ -1203,7 +1367,7 @@
                     Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Alokasi hotel berhasil disimpan.', timer: 2000, showConfirmButton: false });
                     bootstrap.Modal.getInstance(document.getElementById('modalAddAllocation')).hide();
                     form.reset();
-                    loadAllocations(1);
+                    loadGroupCentricAllocations(1);
                     loadVendorAllocations10Col();
                     loadOverallStats();
                 } else {
@@ -1245,7 +1409,7 @@
                 }).catch(() => {});
         }
 
-        // IMPORT EVENT LISTENERS
+        // IMPORT HANDLERS
         document.getElementById('form-import-schedule').addEventListener('submit', function(e) {
             e.preventDefault();
             const fileInput = document.getElementById('file-schedule');
@@ -1273,7 +1437,7 @@
                     resDiv.innerHTML = `<div class="alert alert-success py-2">${successMsg}</div>`;
                     Swal.fire({ icon: 'success', title: 'Import Sukses!', html: successMsg });
                     loadOverallStats();
-                    loadAllocations(1);
+                    loadGroupCentricAllocations(1);
                     loadVendorAllocations10Col();
                 } else {
                     resDiv.innerHTML = `<div class="alert alert-danger py-2">${res.message || 'Gagal'}</div>`;
@@ -1331,9 +1495,9 @@
         // INIT LOAD ON DOM READY
         document.addEventListener('DOMContentLoaded', () => {
             loadOverallStats();
+            loadGroupCentricAllocations(1);
             loadSuppliersAndTabs();
             loadVendorRecap();
-            loadAllocations(1);
             generateReport();
         });
     </script>

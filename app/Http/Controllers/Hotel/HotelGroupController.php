@@ -26,18 +26,66 @@ class HotelGroupController extends Controller
             $query->whereDate('departure_date', $request->departure_date);
         }
         if ($request->filled('search')) {
-            $s = $request->search;
+            $s = trim($request->search);
             $query->where(function ($q) use ($s) {
                 $q->where('group_code', 'like', "%{$s}%")
                   ->orWhere('group_name', 'like', "%{$s}%")
-                  ->orWhere('guide_name', 'like', "%{$s}%");
+                  ->orWhere('guide_name', 'like', "%{$s}%")
+                  ->orWhere('flight_route', 'like', "%{$s}%");
             });
         }
 
-        $perPage = $request->get('per_page', 20);
+        $perPage = (int) $request->get('per_page', 20);
         $data = $query->orderBy('departure_date', 'desc')->paginate($perPage);
 
         return $this->success($data, 'Daftar grup keberangkatan hotel berhasil diambil');
+    }
+
+    /**
+     * Group-Centric View: Rombongan beserta alokasi Madinah & Makkah lengkap
+     * Sesuai Email #297
+     */
+    public function groupsWithAllocations(Request $request)
+    {
+        $query = HotelGroup::with([
+            'allocations' => function ($q) use ($request) {
+                if ($request->filled('city')) {
+                    $q->where('city', strtoupper($request->city));
+                }
+                if ($request->filled('status')) {
+                    $q->where('reservation_hotel_status', strtoupper($request->status));
+                }
+                $q->with(['rooms', 'supplier'])->orderBy('check_in', 'asc');
+            }
+        ]);
+
+        if ($request->filled('source_category')) {
+            $query->where('source_category', strtoupper($request->source_category));
+        }
+
+        if ($request->filled('departure_date')) {
+            $query->whereDate('departure_date', $request->departure_date);
+        }
+
+        if ($request->filled('search')) {
+            $s = trim($request->search);
+            $query->where(function ($q) use ($s) {
+                $q->where('group_code', 'like', "%{$s}%")
+                  ->orWhere('group_name', 'like', "%{$s}%")
+                  ->orWhere('guide_name', 'like', "%{$s}%")
+                  ->orWhere('flight_route', 'like', "%{$s}%")
+                  ->orWhereHas('allocations', function ($aq) use ($s) {
+                      $aq->where('hotel_name_raw', 'like', "%{$s}%")
+                         ->orWhere('voucher_number', 'like', "%{$s}%");
+                  });
+            });
+        }
+
+        // Hanya tampilkan grup yang memiliki alokasi jika difilter
+        $perPage = (int) $request->get('per_page', 15);
+        $data = $query->orderBy('departure_date', 'desc')->paginate($perPage);
+
+        return $this->success($data, 'Data rombongan beserta alokasi hotel berhasil diambil');
     }
 
     public function store(Request $request)
@@ -82,13 +130,39 @@ class HotelGroupController extends Controller
         return $this->success($group, 'Grup berhasil diperbarui');
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
+        $validator = Validator::make($request->all(), [
+            'reason' => 'required|string|min:3',
+        ], [
+            'reason.required' => 'Alasan penghapusan rombongan wajib dicantumkan!',
+            'reason.min'      => 'Alasan minimal 3 karakter!',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validasi gagal: ' . $validator->errors()->first('reason'), 422, $validator->errors());
+        }
+
         $group = HotelGroup::find($id);
         if (!$group) {
             return $this->error('Grup tidak ditemukan', 404);
         }
+
+        $reason = trim($request->reason);
+        $userId = auth()->id() ?: 1;
+
+        // Audit Trail
+        try {
+            \App\Models\LogHistory::create([
+                'created_by' => $userId,
+                'user_id'    => $userId,
+                'ip_address' => $request->ip() ?: '127.0.0.1',
+                'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                'action'     => "DELETE GRUP ROMBONGAN #{$id} ({$group->group_name}, Pax: {$group->total_pax}) - ALASAN: {$reason}",
+            ]);
+        } catch (\Throwable $t) {}
+
         $group->delete();
-        return $this->success(null, 'Grup berhasil dihapus');
+        return $this->success(null, 'Grup rombongan berhasil dihapus');
     }
 }

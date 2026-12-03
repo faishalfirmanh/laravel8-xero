@@ -106,7 +106,13 @@ Modul ini membedakan rombongan yang mendaftar langsung melalui **Kantor Pusat/Ca
 
 ### 4.2 Status Reservasi 3 Pilar Layanan
 Sistem memantau 3 komponen kritis secara terpisah untuk mencegah keterlambatan di lapangan:
-1. **Status Reservasi Hotel**: `PENDING` -> `CONFIRMED` -> `CHECKED_IN` -> `CHECKED_OUT`.
+1. **Status Reservasi Hotel (6 Status & Kode Warna Resmi Sesuai Email #297)**:
+   - 🟦 **CONFIRMED (Biru)**: Reservasi kamar telah terkonfirmasi resmi oleh pihak hotel/Syarikah.
+   - 🟧 **CHECK IN (Orange)**: Jamaah rombongan telah tiba dan menerima kunci kamar hotel.
+   - ⬜ **CHECK OUT (Abu-abu)**: Masa inap rombongan telah selesai dan kamar telah diserahkan.
+   - 🟨 **AMEND (Kuning)**: Status perubahan jadwal, perubahan komposisi kamar, atau revisi alokasi.
+   - ⚪ **PENDING (Putih)**: Alokasi masih dalam antrean pengajuan ke pihak hotel.
+   - 🟥 **CANCELLED (Merah)**: Alokasi atau rombongan dibatalkan.
 2. **Status Reservasi Katering**: `NONE` -> `ORDERED` -> `CONFIRMED` -> `DELIVERED`.
 3. **Status Reservasi Bus**: `NONE` -> `ORDERED` -> `CONFIRMED` -> `ASSIGNED`.
 

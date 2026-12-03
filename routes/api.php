@@ -765,6 +765,8 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
     Route::get('/groups/{id}', [HotelGroupController::class, 'show']);
     Route::put('/groups/{id}', [HotelGroupController::class, 'update']);
     Route::delete('/groups/{id}', [HotelGroupController::class, 'destroy']);
+    Route::get('/groups-allocations', [HotelGroupController::class, 'groupsWithAllocations']);
+
 
     // 2. Alokasi Hotel & Reservasi 3 Pilar (Hotel, Katering, Bus)
     Route::get('/allocations', [HotelAllocationController::class, 'index']);
