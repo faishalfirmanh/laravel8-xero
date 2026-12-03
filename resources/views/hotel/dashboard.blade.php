@@ -22,7 +22,10 @@
 <body>
     <nav class="navbar navbar-expand-lg navbar-dark bg-dark px-3">
         <a class="navbar-brand fw-bold" href="#"><i class="fa-solid fa-hotel me-2"></i>Namiroh Hotel Command Center</a>
-        <span class="navbar-text text-light ms-auto small">an.alhidayah.id</span>
+        <div class="ms-auto d-flex align-items-center">
+            <span class="badge bg-success me-2"><i class="fa-solid fa-circle-check me-1"></i> Live Mode</span>
+            <a href="/" target="_blank" class="btn btn-outline-light btn-sm"><i class="fa-solid fa-house me-1"></i> Dashboard Utama</a>
+        </div>
     </nav>
 
     <div class="container-fluid py-4">
