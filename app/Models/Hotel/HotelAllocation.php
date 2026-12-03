@@ -130,11 +130,11 @@ class HotelAllocation extends Model
         $prices = [];
         foreach ($this->rooms as $r) {
             if ($r->rate_sar > 0) {
-                $prices[] = "{$r->room_type}: SAR " . number_format($r->rate_sar, 0);
+                $prices[] = "{$r->room_type}: " . number_format($r->rate_sar, 0);
             }
         }
         if (!empty($prices)) {
-            return implode(', ', $prices);
+            return implode(', ', $prices) . " (Tot: " . number_format($this->total_charge_sar, 0) . " SAR)";
         }
         return $this->total_charge_sar > 0 ? "SAR " . number_format($this->total_charge_sar, 0) : "-";
     }

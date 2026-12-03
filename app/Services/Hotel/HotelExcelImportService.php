@@ -47,21 +47,16 @@ class HotelExcelImportService
         $this->parser = $parser;
     }
 
-    /**
-     * Helper to match text to clean vendor ID and extract voucher number
-     */
     public function matchVendorAndVoucher(?string $ket): array
     {
         if (empty($ket)) return [null, null];
         $raw = trim($ket);
 
-        // Ekstrak angka voucher
         $voucher = null;
         if (preg_match('/([0-9]{2,10}|CONF[\-0-9A-Z]*|BR[\-_0-9A-Z]+)/i', $raw, $vm)) {
             $voucher = $vm[1];
         }
 
-        // Cocokkan teks vendor murni
         $matchedSupplierId = null;
         foreach ($this->canonicalVendors as $code => $data) {
             foreach ($data['alias'] as $al) {
@@ -164,11 +159,8 @@ class HotelExcelImportService
                         $outDate = NativeXlsxParserService::excelDateToDate($checkOut);
                         $nightInt = is_numeric($night) ? (int)$night : 0;
                         $costSar = is_numeric($programCost) ? (float)$programCost : 0.00;
-                        if ($costSar > 9999999.00) {
-                            $costSar = 0.00;
-                        }
+                        if ($costSar > 9999999.00) $costSar = 0.00;
 
-                        // Pencocokan Vendor Bersih & Ekstraksi Nomor Voucher
                         list($supplierId, $extractedVoucher) = $this->matchVendorAndVoucher($ket);
 
                         $allocation = HotelAllocation::create([
@@ -221,22 +213,23 @@ class HotelExcelImportService
     }
 
     /**
-     * Import Vendor Ledgers Excel (KEUANGAN HOTEL 1448H.xlsx)
+     * Import Vendor Ledgers & 10-Column Bookings Excel (KEUANGAN HOTEL 1448H.xlsx)
+     * Solves Email #298, #299, and #300!
      */
     public function importFinanceExcel(string $filePath): array
     {
         $sheets = $this->parser->parseXlsx($filePath);
         $totalPayments = 0;
         $totalSuppliers = 0;
+        $totalVendorBookings = 0;
 
         DB::beginTransaction();
         try {
             foreach ($sheets as $sheetName => $rows) {
-                if (in_array(strtoupper(trim($sheetName)), ['TOTAL PAYMENT', 'PENAWARAN HARGA HOTEL', 'JADWAL GUIDE', 'HAJI MUJAMALAH', 'SHEET1', 'SHEET2'])) {
+                if (in_array(strtoupper(trim($sheetName)), ['TOTAL PAYMENT', 'PENAWARAN HARGA HOTEL', 'JADWAL GUIDE', 'HAJI MUJAMALAH', 'SHEET1', 'SHEET2', 'CAMPURAN'])) {
                     continue;
                 }
 
-                // Cocokkan sheetName ke master vendor resmi
                 list($supplierId, $v) = $this->matchVendorAndVoucher($sheetName);
                 if (!$supplierId) {
                     $cleanCode = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $sheetName), 0, 20));
@@ -251,6 +244,112 @@ class HotelExcelImportService
                 foreach ($rows as $rNum => $r) {
                     if ($rNum < 6) continue;
 
+                    // 1. Ekstrak Booking Alokasi Vendor (Kolom A s/d U) Sesuai Email #298, #299, #300
+                    $grpRaw = trim($r['A'] ?? '');
+                    $vouchRaw = trim($r['B'] ?? '');
+                    $hotelRaw = trim($r['C'] ?? '');
+                    $cinRaw = trim($r['D'] ?? '');
+                    $coutRaw = trim($r['E'] ?? '');
+                    $nightsRaw = trim($r['F'] ?? '');
+
+                    $cinDate = NativeXlsxParserService::excelDateToDate($cinRaw);
+                    $coutDate = NativeXlsxParserService::excelDateToDate($coutRaw);
+
+                    $dblQty = (int) (is_numeric($r['G'] ?? null) ? $r['G'] : 0);
+                    $trplQty = (int) (is_numeric($r['H'] ?? null) ? $r['H'] : 0);
+                    $quadQty = (int) (is_numeric($r['I'] ?? null) ? $r['I'] : 0);
+                    $quintQty = (int) (is_numeric($r['J'] ?? null) ? $r['J'] : 0);
+
+                    $pDbl = (float) (is_numeric($r['K'] ?? null) ? $r['K'] : 0);
+                    $pTrpl = (float) (is_numeric($r['L'] ?? null) ? $r['L'] : 0);
+                    $pQuad = (float) (is_numeric($r['M'] ?? null) ? $r['M'] : 0);
+                    $pQuint = (float) (is_numeric($r['N'] ?? null) ? $r['N'] : 0);
+
+                    $chargeSar = (float) (is_numeric($r['S'] ?? null) ? $r['S'] : 0);
+                    if ($chargeSar > 9999999.00) $chargeSar = 0;
+
+                    // Buat alokasi jika baris memiliki nama hotel valid atau tanggal check-in
+                    if (!empty($hotelRaw) && !in_array(strtoupper($hotelRaw), ['0', '-', 'PRICE', 'CHARGE', 'REMARKS', 'TRPL', 'QUD', 'QNT', 'DBL']) && ($cinDate || $chargeSar > 0)) {
+                        $groupName = !empty($grpRaw) && !is_numeric($grpRaw) ? $grpRaw : (!empty($vouchRaw) ? "Grup " . $vouchRaw : "Grup {$sheetName} #{$rNum}");
+                        
+                        $group = HotelGroup::firstOrCreate(
+                            ['group_code' => "VEN-GRP-{$supplierId}-{$rNum}"],
+                            [
+                                'group_name'      => $groupName,
+                                'source_category' => 'AGEN',
+                                'departure_date'  => $cinDate ?: date('Y-m-d'),
+                                'total_pax'       => ($dblQty * 2) + ($trplQty * 3) + ($quadQty * 4) + ($quintQty * 5),
+                                'season_type'     => 'umroh_reguler',
+                                'source_sheet'    => $sheetName,
+                            ]
+                        );
+
+                        $city = (stripos($hotelRaw, 'MADINAH') !== false) ? 'MADINAH' : 'MAKKAH';
+                        $nightInt = is_numeric($nightsRaw) ? (int)$nightsRaw : 4;
+
+                        $alloc = HotelAllocation::create([
+                            'group_id'                 => $group->id,
+                            'supplier_id'              => $supplierId,
+                            'hotel_name_raw'           => trim($hotelRaw),
+                            'city'                     => $city,
+                            'check_in'                 => $cinDate ?: date('Y-m-d'),
+                            'check_out'                => $coutDate ?: date('Y-m-d', strtotime('+4 days')),
+                            'total_nights'             => $nightInt,
+                            'allocated_pax'            => $group->total_pax,
+                            'meals_plan'               => 'FB',
+                            'reservation_hotel_status' => 'CONFIRMED',
+                            'voucher_number'           => $vouchRaw ?: null,
+                            'total_charge_sar'         => $chargeSar,
+                            'remaining_due_sar'        => $chargeSar,
+                            'remarks'                  => "Sheet {$sheetName} Row {$rNum}",
+                        ]);
+
+                        // Simpan kamar presisi sesuai kolom G, H, I, J
+                        if ($dblQty > 0) {
+                            HotelAllocationRoom::create([
+                                'allocation_id' => $alloc->id,
+                                'room_type'     => 'DOUBLE',
+                                'quantity'      => $dblQty,
+                                'nights'        => $nightInt,
+                                'rate_sar'      => $pDbl,
+                                'charge_sar'    => $dblQty * $nightInt * $pDbl,
+                            ]);
+                        }
+                        if ($trplQty > 0) {
+                            HotelAllocationRoom::create([
+                                'allocation_id' => $alloc->id,
+                                'room_type'     => 'TRIPLE',
+                                'quantity'      => $trplQty,
+                                'nights'        => $nightInt,
+                                'rate_sar'      => $pTrpl,
+                                'charge_sar'    => $trplQty * $nightInt * $pTrpl,
+                            ]);
+                        }
+                        if ($quadQty > 0) {
+                            HotelAllocationRoom::create([
+                                'allocation_id' => $alloc->id,
+                                'room_type'     => 'QUAD',
+                                'quantity'      => $quadQty,
+                                'nights'        => $nightInt,
+                                'rate_sar'      => $pQuad,
+                                'charge_sar'    => $quadQty * $nightInt * $pQuad,
+                            ]);
+                        }
+                        if ($quintQty > 0) {
+                            HotelAllocationRoom::create([
+                                'allocation_id' => $alloc->id,
+                                'room_type'     => 'QUINT',
+                                'quantity'      => $quintQty,
+                                'nights'        => $nightInt,
+                                'rate_sar'      => $pQuint,
+                                'charge_sar'    => $quintQty * $nightInt * $pQuint,
+                            ]);
+                        }
+
+                        $totalVendorBookings++;
+                    }
+
+                    // 2. Ekstrak Pembayaran / Copy Payment (Kolom Y & Z)
                     $payDate = trim($r['Y'] ?? '');
                     $payAmount = trim($r['Z'] ?? '');
                     $payRef = trim($r['AA'] ?? '');
@@ -272,9 +371,10 @@ class HotelExcelImportService
 
             DB::commit();
             return [
-                'status'          => true,
-                'total_suppliers' => $totalSuppliers,
-                'total_payments'  => $totalPayments,
+                'status'                => true,
+                'total_suppliers'       => $totalSuppliers,
+                'total_vendor_bookings' => $totalVendorBookings,
+                'total_payments'        => $totalPayments,
             ];
         } catch (Exception $e) {
             DB::rollBack();

@@ -51,6 +51,9 @@ class HotelAllocationController extends Controller
         if ($request->filled('reservation_catering_status')) {
             $query->where('reservation_catering_status', strtoupper($request->reservation_catering_status));
         }
+        if ($request->filled('supplier_id')) {
+            $query->where('supplier_id', $request->supplier_id);
+        }
         if ($request->filled('reservation_bus_status')) {
             $query->where('reservation_bus_status', strtoupper($request->reservation_bus_status));
         }
