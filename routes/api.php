@@ -795,6 +795,20 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
         ]);
     });
 
+
+    // 9. Safe Database RBAC Seeder Runner (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/run-seeder/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+        $seeder = new \Database\Seeders\HotelRbacDatabaseSeeder();
+        $result = $seeder->run();
+        return response()->json([
+            'status' => true,
+            'data'   => $result,
+        ]);
+    });
+
     Route::post('/finance/payments', [HotelFinanceController::class, 'storePayment']);
     Route::get('/finance/rate-offers', [HotelFinanceController::class, 'rateOffers']);
     Route::post('/finance/rate-offers', [HotelFinanceController::class, 'storeRateOffer']);

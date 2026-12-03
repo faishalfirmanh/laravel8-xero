@@ -20,27 +20,37 @@
 
 ---
 
-## 1. HAK AKSES PENGGUNA TERBATAS & KEBIJAKAN KEAMANAN
+## 1. HAK AKSES PENGGUNA TERBATAS & KEBIJAKAN KEAMANAN (DATABASE RBAC)
 
-### 1.1 Daftar Pengguna yang Berhak (Exclusive User Whitelist)
-Modul Namiroh Hotel diisolasi secara khusus untuk menjaga kerahasiaan data kontrak harga musiman di Saudi Arabia, nomor kamar jamaah, dan perputaran kas riil SAR di tanah suci. **Hanya 4 (empat) akun resmi berikut yang memiliki hak akses:**
+Sistem pembagian hak akses Namiroh Hotel dikelola secara terpusat melalui **Database-Driven Role-Based Access Control (RBAC)** bawaan `an.alhidayah.id`. Seluruh otorisasi disimpan dinamis pada tabel `master_role_users`, `role_users`, `menus`, dan `role_menuses`, serta divalidasi saat login dan pemanggilan API via middleware `CheckRoleMenuAccess`.
 
-| No | Nama / Peran Staf | Alamat Email Resmi | Hak Akses Utama |
-|:--:|:---|:---|:---|
-| 1 | Tim Operasional Rihlah | `rihlah@mail.com` | Operasional Grup Rihlah & Rooming |
-| 2 | Tim Alokasi Kamar | `hana@mail.com` | Plotting Hotel, Rooming List, Check-in |
-| 3 | Tim Lapangan Saudi | `fahrul@mail.com` | Kas Saudi (Cash SAR), Bus & Katering |
-| 4 | Tim Keuangan & Kontrak | `nia@email.com` | Buku Besar Vendor, Tagihan & Pembayaran |
+### 1.1 Daftar 4 Akun Pengguna Resmi (Hak Akses Sama / Equal Access)
+Keempat staf berikut memiliki **peran dan wewenang yang sama persis** (*Full Operator Access*) di modul hotel:
 
-> ⚠️ **PERINGATAN KEAMANAN (RESTRICTION POLICY):**  
-> Semua akun lain (termasuk kasir apotek, admin cabang, maupun user umum lainnya) **DILARANG KERAS** mengakses modul ini. Setiap upaya akses oleh akun di luar 4 email di atas akan otomatis diblokir oleh sistem dengan respons keamanan **HTTP 403 Forbidden** (*Access Denied*).
+| No | Nama Akun | Alamat Email | Role Database | Akses Modul | Password Standar |
+|:--:|:---|:---|:---|:---|:---|
+| 1 | Tim Rihlah Hotel | `rihlah@mail.com` | `hotel-namiroh` | Penuh (Operasional & Keuangan) | `HotelNamiroh2026*` |
+| 2 | Hana Alokasi Hotel | `hana@mail.com` | `hotel-namiroh` | Penuh (Operasional & Keuangan) | `HotelNamiroh2026*` |
+| 3 | Fahrul Kas Lapangan | `fahrul@mail.com` | `hotel-namiroh` | Penuh (Operasional & Keuangan) | `HotelNamiroh2026*` |
+| 4 | Nia Keuangan Hotel | `nia@email.com` | `hotel-namiroh` | Penuh (Operasional & Keuangan) | `HotelNamiroh2026*` |
 
-### 1.2 Cara Masuk ke Sistem (Login)
-1. Buka browser dan akses URL sistem: `https://an.alhidayah.id/login_view`
-2. Masukkan alamat email terdaftar (contoh: `rihlah@mail.com`) dan kata sandi Anda.
-3. Setelah login berhasil, Anda dapat langsung membuka **Dashboard Namiroh Hotel** di:  
-   `https://an.alhidayah.id/namiroh-hotel`
-4. Untuk akses melalui integrasi aplikasi mobile / REST API, gunakan *Bearer Token* yang didapat dari endpoint login.
+> 🔒 **ISOLASI KEAMANAN (SECURITY GUARANTEE):**  
+> Akun di luar 4 pengguna tersebut **tidak memiliki keterkaitan** ke Role `hotel-namiroh` maupun Menu `namiroh-hotel` di database. Setiap upaya akses tidak sah akan langsung diblokir secara otomatis oleh sistem dengan respons **HTTP 403 Forbidden** (*"Anda tidak memiliki akses ke menu ini"*).
+
+### 1.2 Konfigurasi Entitas RBAC di Basis Data
+* **Master Role**: `hotel-namiroh` (ID: 14) pada tabel `master_role_users`.
+* **Master Menu**: `Namiroh Hotel` (ID: 31, slug: `namiroh-hotel`, route_name: `namiroh-hotel`) pada tabel `menus`.
+* **Relasi Izin Menu**: Terdaftar di `role_menuses` (Role 14 -> Menu 31).
+* **Penetapan Pengguna**: Seluruh 4 akun terkait dihubungkan ke Role 14 pada tabel `role_users`.
+
+### 1.3 Cara Masuk ke Sistem (Login)
+1. **Melalui Antarmuka Web**:
+   - Buka browser: `https://an.alhidayah.id/login_view`
+   - Masukkan salah satu email di atas dan password: `HotelNamiroh2026*`
+   - Buka menu **Namiroh Hotel** di sidebar atau akses langsung: `https://an.alhidayah.id/namiroh-hotel`
+2. **Melalui REST API / Aplikasi Mobile**:
+   - Kirim `POST https://an.alhidayah.id/api/login` dengan JSON `{"email": "...", "password": "..."}`
+   - Gunakan `access_token` yang diterima sebagai header `Authorization: Bearer <token>` pada setiap pemanggilan API.
 
 ---
 
