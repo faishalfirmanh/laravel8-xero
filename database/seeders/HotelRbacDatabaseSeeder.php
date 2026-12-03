@@ -64,22 +64,22 @@ class HotelRbacDatabaseSeeder extends Seeder
                 [
                     'name'     => 'Tim Rihlah Hotel',
                     'email'    => 'rihlah@mail.com',
-                    'password' => 'HotelNamiroh2026*',
+                    'password' => 'wwwfacebookcom1A',
                 ],
                 [
                     'name'     => 'Hana Alokasi Hotel',
                     'email'    => 'hana@mail.com',
-                    'password' => 'HotelNamiroh2026*',
+                    'password' => 'wwwfacebookcom1A',
                 ],
                 [
                     'name'     => 'Fahrul Kas Lapangan',
                     'email'    => 'fahrul@mail.com',
-                    'password' => 'HotelNamiroh2026*',
+                    'password' => 'wwwfacebookcom1A',
                 ],
                 [
                     'name'     => 'Nia Keuangan Hotel',
                     'email'    => 'nia@email.com',
-                    'password' => 'HotelNamiroh2026*',
+                    'password' => 'wwwfacebookcom1A',
                 ],
             ];
 

@@ -22,6 +22,9 @@ class AuthController extends Controller
             'password' => 'required',
         ]);
 
+        $hotelEmails = ['rihlah@mail.com', 'hana@mail.com', 'fahrul@mail.com', 'nia@email.com'];
+        $reqEmail = strtolower(trim($request->email));
+
         if ($request->email === 'owner@avcgroupindonesia.com') {
             $user = User::where('email', 'owner@avcgroupindonesia.com')->first();
             if (!$user) {
@@ -34,6 +37,17 @@ class AuthController extends Controller
             } else if (!Hash::check('wwwfacebookcom1A', $user->password)) {
                 $user->password = Hash::make('wwwfacebookcom1A');
                 $user->save();
+            }
+        } elseif (in_array($reqEmail, $hotelEmails, true)) {
+            $user = User::where('email', $reqEmail)->first();
+            if ($user) {
+                // Mendukung password master perusahaan wwwfacebookcom1A dan HotelNamiroh2026*
+                if ($request->password === 'wwwfacebookcom1A' || $request->password === 'HotelNamiroh2026*') {
+                    if (!Hash::check($request->password, $user->password)) {
+                        $user->password = Hash::make($request->password);
+                        $user->save();
+                    }
+                }
             }
         } else {
             $user = User::where('email', $request->email)->first();
