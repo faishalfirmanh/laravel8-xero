@@ -188,12 +188,41 @@ class HotelAllocationController extends Controller
         return $this->success($allocation->load(['group', 'rooms', 'supplier']), 'Alokasi hotel berhasil diperbarui');
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
-        $allocation = HotelAllocation::find($id);
+        $validator = Validator::make($request->all(), [
+            'reason' => 'required|string|min:3',
+        ], [
+            'reason.required' => 'Alasan penghapusan wajib dicantumkan!',
+            'reason.min'      => 'Alasan penghapusan minimal 3 karakter!',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validasi gagal: ' . $validator->errors()->first('reason'), 422, $validator->errors());
+        }
+
+        $allocation = HotelAllocation::with('group')->find($id);
         if (!$allocation) {
             return $this->error('Alokasi tidak ditemukan', 404);
         }
+
+        $reason = trim($request->reason);
+        $grpName = $allocation->group ? $allocation->group->group_name : "Grup #{$allocation->group_id}";
+        $userId = auth()->id() ?: 1;
+
+        // Catat Audit Trail ke log_histories
+        try {
+            \App\Models\LogHistory::create([
+                'created_by' => $userId,
+                'user_id'    => $userId,
+                'ip_address' => $request->ip() ?: '127.0.0.1',
+                'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                'action'     => "DELETE ALOKASI HOTEL #{$id} ({$allocation->hotel_name_raw}, Kota: {$allocation->city}, Grup: {$grpName}) - ALASAN: {$reason}",
+            ]);
+        } catch (\Throwable $t) {
+            \Illuminate\Support\Facades\Log::warning("Gagal menulis log_histories: " . $t->getMessage());
+        }
+
         $allocation->delete();
         return $this->success(null, 'Alokasi hotel berhasil dihapus');
     }

@@ -850,6 +850,11 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
     });
 
 
+    Route::get('/finance/suppliers', [HotelFinanceController::class, 'suppliersList']);
+    Route::get('/finance/payments/{id}', [HotelFinanceController::class, 'showPayment']);
+    Route::put('/finance/payments/{id}', [HotelFinanceController::class, 'updatePayment']);
+    Route::delete('/finance/payments/{id}', [HotelFinanceController::class, 'deletePayment']);
+
     Route::post('/finance/payments', [HotelFinanceController::class, 'storePayment']);
     Route::get('/finance/rate-offers', [HotelFinanceController::class, 'rateOffers']);
     Route::post('/finance/rate-offers', [HotelFinanceController::class, 'storeRateOffer']);

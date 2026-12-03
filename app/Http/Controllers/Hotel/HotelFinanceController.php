@@ -7,11 +7,13 @@ use App\Models\Hotel\HotelSupplier;
 use App\Models\Hotel\HotelVendorPayment;
 use App\Models\Hotel\HotelAllocation;
 use App\Models\Hotel\HotelRateOffer;
+use App\Models\LogHistory;
 use App\Services\Hotel\HotelReportService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Log;
 
 class HotelFinanceController extends Controller
 {
@@ -35,6 +37,17 @@ class HotelFinanceController extends Controller
     }
 
     /**
+     * Get list of all suppliers for dropdown / tabs
+     */
+    public function suppliersList(Request $request)
+    {
+        $suppliers = HotelSupplier::select('id', 'supplier_code', 'name')
+            ->orderBy('name', 'asc')
+            ->get();
+        return $this->success($suppliers, 'Daftar vendor muassasah berhasil diambil');
+    }
+
+    /**
      * List payment history
      */
     public function payments(Request $request)
@@ -54,8 +67,21 @@ class HotelFinanceController extends Controller
             $query->whereDate('payment_date', '<=', $request->date_to);
         }
 
-        $data = $query->orderBy('payment_date', 'desc')->paginate($request->get('per_page', 25));
+        $perPage = (int) $request->get('per_page', 25);
+        $data = $query->orderBy('payment_date', 'desc')->paginate($perPage);
         return $this->success($data, 'Riwayat pembayaran vendor hotel berhasil diambil');
+    }
+
+    /**
+     * Detail of single payment
+     */
+    public function showPayment($id)
+    {
+        $payment = HotelVendorPayment::with(['supplier', 'allocation.group', 'creator'])->find($id);
+        if (!$payment) {
+            return $this->error('Pembayaran tidak ditemukan', 404);
+        }
+        return $this->success($payment, 'Detail pembayaran vendor berhasil diambil');
     }
 
     /**
@@ -92,9 +118,9 @@ class HotelFinanceController extends Controller
                 $alloc = HotelAllocation::find($data['allocation_id']);
                 if ($alloc) {
                     if ($data['payment_method'] === 'CASH_SAUDI') {
-                        $alloc->paid_cash_saudi_sar += $data['amount_sar'];
+                        $alloc->paid_cash_saudi_sar += (float) $data['amount_sar'];
                     } else {
-                        $alloc->paid_transfer_sar += $data['amount_sar'];
+                        $alloc->paid_transfer_sar += (float) $data['amount_sar'];
                     }
                     $alloc->total_paid_sar = $alloc->paid_cash_saudi_sar + $alloc->paid_transfer_sar;
                     $alloc->remaining_due_sar = max(0, $alloc->total_charge_sar - $alloc->total_paid_sar);
@@ -104,10 +130,89 @@ class HotelFinanceController extends Controller
             }
 
             DB::commit();
-            return $this->success($payment, 'Pembayaran vendor hotel berhasil disimpan', 201);
+            return $this->success($payment->load(['supplier', 'allocation.group']), 'Pembayaran vendor hotel berhasil disimpan', 201);
         } catch (\Exception $e) {
             DB::rollBack();
             return $this->error('Gagal mencatat pembayaran: ' . $e->getMessage(), 500);
+        }
+    }
+
+    /**
+     * Update payment (Inline edit / Quick edit)
+     */
+    public function updatePayment(Request $request, $id)
+    {
+        $payment = HotelVendorPayment::find($id);
+        if (!$payment) {
+            return $this->error('Pembayaran tidak ditemukan', 404);
+        }
+
+        $payment->update($request->all());
+        return $this->success($payment->load(['supplier', 'allocation.group']), 'Pembayaran vendor berhasil diperbarui');
+    }
+
+    /**
+     * Delete payment with MANDATORY DELETION REASON and AUDIT LOG
+     */
+    public function deletePayment(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'reason' => 'required|string|min:3',
+        ], [
+            'reason.required' => 'Alasan penghapusan wajib dicantumkan!',
+            'reason.min'      => 'Alasan penghapusan minimal 3 karakter!',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validasi gagal: ' . $validator->errors()->first('reason'), 422, $validator->errors());
+        }
+
+        $payment = HotelVendorPayment::with(['supplier', 'allocation'])->find($id);
+        if (!$payment) {
+            return $this->error('Pembayaran tidak ditemukan', 404);
+        }
+
+        $reason = trim($request->reason);
+        $supName = $payment->supplier ? $payment->supplier->name : "Vendor #{$payment->supplier_id}";
+        $amountSar = number_format($payment->amount_sar, 2);
+        $userId = auth()->id() ?: 1;
+
+        DB::beginTransaction();
+        try {
+            // 1. Audit Log in log_histories
+            try {
+                LogHistory::create([
+                    'created_by' => $userId,
+                    'user_id'    => $userId,
+                    'ip_address' => $request->ip() ?: '127.0.0.1',
+                    'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                    'action'     => "DELETE PAYMENT #{$id} ({$supName}, SAR {$amountSar}, {$payment->payment_method}) - ALASAN: {$reason}",
+                ]);
+            } catch (\Throwable $t) {
+                Log::warning("Gagal menulis log_histories: " . $t->getMessage());
+            }
+
+            // 2. Reverse allocation paid amounts if linked
+            if ($payment->allocation) {
+                $alloc = $payment->allocation;
+                if ($payment->payment_method === 'CASH_SAUDI') {
+                    $alloc->paid_cash_saudi_sar = max(0, $alloc->paid_cash_saudi_sar - (float) $payment->amount_sar);
+                } else {
+                    $alloc->paid_transfer_sar = max(0, $alloc->paid_transfer_sar - (float) $payment->amount_sar);
+                }
+                $alloc->total_paid_sar = $alloc->paid_cash_saudi_sar + $alloc->paid_transfer_sar;
+                $alloc->remaining_due_sar = max(0, $alloc->total_charge_sar - $alloc->total_paid_sar);
+                $alloc->payment_status = $alloc->remaining_due_sar <= 0 ? 'PAID' : ($alloc->total_paid_sar > 0 ? 'PARTIAL' : 'UNPAID');
+                $alloc->save();
+            }
+
+            $payment->delete();
+
+            DB::commit();
+            return $this->success(null, 'Pembayaran vendor berhasil dihapus.');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return $this->error('Gagal menghapus pembayaran: ' . $e->getMessage(), 500);
         }
     }
 
