@@ -44,6 +44,11 @@ class HotelVendorPayment extends Model
         return $this->belongsTo(HotelAllocation::class, 'allocation_id');
     }
 
+    public function items()
+    {
+        return $this->hasMany(HotelVendorPaymentItem::class, 'payment_id');
+    }
+
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');

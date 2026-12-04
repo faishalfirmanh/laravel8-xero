@@ -286,6 +286,10 @@ class HotelExcelImportService
 
                         $city = (stripos($hotelRaw, 'MADINAH') !== false) ? 'MADINAH' : 'MAKKAH';
                         $nightInt = is_numeric($nightsRaw) ? (int)$nightsRaw : 4;
+                        if ($cinDate && $coutDate && $nightInt <= 0) {
+                            $nightInt = max(1, (int) round((strtotime($coutDate) - strtotime($cinDate)) / 86400));
+                        }
+                        $calcOutDate = $coutDate ?: ($cinDate ? date('Y-m-d', strtotime("{$cinDate} +{$nightInt} days")) : date('Y-m-d', strtotime('+4 days')));
 
                         $alloc = HotelAllocation::create([
                             'group_id'                 => $group->id,
@@ -293,7 +297,7 @@ class HotelExcelImportService
                             'hotel_name_raw'           => trim($hotelRaw),
                             'city'                     => $city,
                             'check_in'                 => $cinDate ?: date('Y-m-d'),
-                            'check_out'                => $coutDate ?: date('Y-m-d', strtotime('+4 days')),
+                            'check_out'                => $calcOutDate,
                             'total_nights'             => $nightInt,
                             'allocated_pax'            => $group->total_pax,
                             'meals_plan'               => 'FB',
@@ -501,6 +505,10 @@ class HotelExcelImportService
 
                             $city = (stripos($hotelRaw, 'MADINAH') !== false) ? 'MADINAH' : 'MAKKAH';
                             $nightInt = is_numeric($nightsRaw) ? (int)$nightsRaw : 4;
+                            if ($cinDate && $coutDate && $nightInt <= 0) {
+                                $nightInt = max(1, (int) round((strtotime($coutDate) - strtotime($cinDate)) / 86400));
+                            }
+                            $calcOutDate = $coutDate ?: ($cinDate ? date('Y-m-d', strtotime("{$cinDate} +{$nightInt} days")) : date('Y-m-d', strtotime('+4 days')));
 
                             $alloc = HotelAllocation::create([
                                 'group_id'                 => $group->id,
@@ -508,7 +516,7 @@ class HotelExcelImportService
                                 'hotel_name_raw'           => trim($hotelRaw),
                                 'city'                     => $city,
                                 'check_in'                 => $cinDate ?: date('Y-m-d'),
-                                'check_out'                => $coutDate ?: date('Y-m-d', strtotime('+4 days')),
+                                'check_out'                => $calcOutDate,
                                 'total_nights'             => $nightInt,
                                 'allocated_pax'            => $group->total_pax,
                                 'meals_plan'               => 'FB',

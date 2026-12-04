@@ -957,6 +957,8 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
     Route::put('/finance/payments/{id}', [HotelFinanceController::class, 'updatePayment']);
     Route::delete('/finance/payments/{id}', [HotelFinanceController::class, 'deletePayment']);
 
+    Route::get('/audit-logs', [HotelFinanceController::class, 'auditLogs']);
+
     Route::post('/finance/payments', [HotelFinanceController::class, 'storePayment']);
     Route::get('/finance/rate-offers', [HotelFinanceController::class, 'rateOffers']);
     Route::post('/finance/rate-offers', [HotelFinanceController::class, 'storeRateOffer']);

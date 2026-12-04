@@ -77,7 +77,7 @@ class HotelFinanceController extends Controller
      */
     public function showPayment($id)
     {
-        $payment = HotelVendorPayment::with(['supplier', 'allocation.group', 'creator'])->find($id);
+        $payment = HotelVendorPayment::with(['supplier', 'allocation.group', 'items', 'creator'])->find($id);
         if (!$payment) {
             return $this->error('Pembayaran tidak ditemukan', 404);
         }
@@ -109,9 +109,44 @@ class HotelFinanceController extends Controller
         DB::beginTransaction();
         try {
             $data = $validator->validated();
-            $data['created_by'] = auth()->id();
+            $data['created_by'] = auth()->id() ?: 1;
+
+            $items = $request->get('items', []);
+            if (!empty($items) && is_array($items)) {
+                $sumItems = array_sum(array_column($items, 'amount_sar'));
+                if ($sumItems > 0) {
+                    $data['amount_sar'] = $sumItems;
+                }
+            }
 
             $payment = HotelVendorPayment::create($data);
+
+            if (!empty($items) && is_array($items)) {
+                foreach ($items as $it) {
+                    if (!empty($it['amount_sar']) && (float)$it['amount_sar'] > 0) {
+                        \App\Models\Hotel\HotelVendorPaymentItem::create([
+                            'payment_id'         => $payment->id,
+                            'allocation_id'      => $it['allocation_id'] ?? null,
+                            'hotel_name'         => $it['hotel_name'] ?? 'Hotel',
+                            'reservation_number' => $it['reservation_number'] ?? null,
+                            'payment_type'       => $it['payment_type'] ?? 'Pelunasan',
+                            'amount_sar'         => (float) $it['amount_sar'],
+                            'notes'              => $it['notes'] ?? null,
+                        ]);
+                    }
+                }
+            }
+
+            // Catat log audit penambahan pembayaran
+            try {
+                LogHistory::create([
+                    'created_by' => $data['created_by'],
+                    'user_id'    => $data['created_by'],
+                    'ip_address' => $request->ip() ?: '127.0.0.1',
+                    'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                    'action'     => "INPUT PEMBAYARAN KAS HOTEL #{$payment->id} (SAR " . number_format($payment->amount_sar, 2) . ", {$payment->payment_method})",
+                ]);
+            } catch (\Throwable $t) {}
 
             // Update allocation paid status if linked
             if (!empty($data['allocation_id'])) {
@@ -147,7 +182,20 @@ class HotelFinanceController extends Controller
             return $this->error('Pembayaran tidak ditemukan', 404);
         }
 
+        $oldMethod = $payment->payment_method;
         $payment->update($request->all());
+
+        // Catat Audit Log
+        try {
+            LogHistory::create([
+                'created_by' => auth()->id() ?: 1,
+                'user_id'    => auth()->id() ?: 1,
+                'ip_address' => $request->ip() ?: '127.0.0.1',
+                'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                'action'     => "UPDATE PEMBAYARAN KAS HOTEL #{$id} (Metode: {$oldMethod} -> {$payment->payment_method}, SAR " . number_format($payment->amount_sar, 2) . ")",
+            ]);
+        } catch (\Throwable $t) {}
+
         return $this->success($payment->load(['supplier', 'allocation.group']), 'Pembayaran vendor berhasil diperbarui');
     }
 
@@ -247,5 +295,36 @@ class HotelFinanceController extends Controller
 
         $offer = HotelRateOffer::create($validator->validated());
         return $this->success($offer, 'Penawaran harga hotel berhasil disimpan', 201);
+    }
+
+    /**
+     * Audit Trail: Riwayat semua aktivitas perubahan data (Email #304)
+     */
+    public function auditLogs(Request $request)
+    {
+        $query = LogHistory::with('creator')
+            ->where(function ($q) {
+                $q->where('action', 'like', '%HOTEL%')
+                  ->orWhere('action', 'like', '%PAYMENT%')
+                  ->orWhere('action', 'like', '%ALOKASI%')
+                  ->orWhere('action', 'like', '%KAS%')
+                  ->orWhere('action', 'like', '%ROMBONGAN%');
+            });
+
+        if ($request->filled('search')) {
+            $s = trim($request->search);
+            $query->where(function ($q) use ($s) {
+                $q->where('action', 'like', "%{$s}%")
+                  ->orWhereHas('creator', function ($cq) use ($s) {
+                      $cq->where('name', 'like', "%{$s}%")
+                         ->orWhere('email', 'like', "%{$s}%");
+                  });
+            });
+        }
+
+        $perPage = (int) $request->get('per_page', 25);
+        $logs = $query->orderBy('id', 'desc')->paginate($perPage);
+
+        return $this->success($logs, 'Riwayat aktivitas audit berhasil diambil');
     }
 }

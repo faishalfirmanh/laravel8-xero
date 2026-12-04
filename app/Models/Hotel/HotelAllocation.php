@@ -41,8 +41,8 @@ class HotelAllocation extends Model
     ];
 
     protected $casts = [
-        'check_in'            => 'date',
-        'check_out'           => 'date',
+        'check_in'            => 'date:Y-m-d',
+        'check_out'           => 'date:Y-m-d',
         'total_nights'        => 'integer',
         'allocated_pax'       => 'integer',
         'total_charge_sar'    => 'decimal:2',
@@ -60,6 +60,7 @@ class HotelAllocation extends Model
         'qty_quad',
         'qty_quint',
         'rooms_pricing_text',
+        'payment_status_label',
     ];
 
     public function group()
@@ -137,5 +138,23 @@ class HotelAllocation extends Model
             return implode(', ', $prices) . " (Tot: " . number_format($this->total_charge_sar, 0) . " SAR)";
         }
         return $this->total_charge_sar > 0 ? "SAR " . number_format($this->total_charge_sar, 0) : "-";
+    }
+
+    public function getPaymentStatusLabelAttribute()
+    {
+        $due = (float) $this->remaining_due_sar;
+        $charge = (float) $this->total_charge_sar;
+        $paid = (float) ($this->total_paid_sar ?: ($this->paid_transfer_sar + $this->paid_cash_saudi_sar));
+
+        if ($charge > 0 && $due <= 0) {
+            return 'LUNAS';
+        }
+        if ($paid > 0 && $due > 0) {
+            return 'BELUM LUNAS (Sisa: ' . number_format($due, 0) . ' SAR)';
+        }
+        if ($charge > 0 && $paid == 0) {
+            return 'BELUM LUNAS (' . number_format($charge, 0) . ' SAR)';
+        }
+        return 'LUNAS';
     }
 }

@@ -99,6 +99,11 @@
                     <i class="fa-solid fa-file-excel me-1 text-success"></i> Import Excel / CSV
                 </button>
             </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-audit-btn" data-bs-toggle="tab" data-bs-target="#tab-audit" type="button" onclick="loadAuditLogs(1)">
+                    <i class="fa-solid fa-clock-rotate-left me-1 text-info"></i> Jejak Riwayat (Audit Trail)
+                </button>
+            </li>
         </ul>
 
         <div class="tab-content card p-4 border-top-0 rounded-top-0">
@@ -258,11 +263,12 @@
                                 <th class="text-center">9. QUAD</th>
                                 <th class="text-center">10. QUINT</th>
                                 <th>Harga Room / Biaya (SAR)</th>
+                                <th class="text-center">Status Pembayaran</th>
                                 <th class="text-center" style="width: 80px;">Aksi</th>
                             </tr>
                         </thead>
                         <tbody id="vendor-alloc-table-body">
-                            <tr><td colspan="11" class="text-center py-3 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat alokasi kamar vendor...</td></tr>
+                            <tr><td colspan="12" class="text-center py-3 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat alokasi kamar vendor...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -379,6 +385,44 @@
                         </div>
                     </div>
                 </div>
+            </div>
+
+            <!-- TAB 5: JEJAK RIWAYAT AKTIVITAS SISTEM (AUDIT TRAIL - EMAIL #304) -->
+            <div class="tab-pane fade" id="tab-audit" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">
+                    <h5 class="fw-bold mb-0 text-dark">
+                        <i class="fa-solid fa-clock-rotate-left text-info me-2"></i>Jejak Riwayat Aktivitas & Perubahan Data (Audit Trail - Email #304)
+                    </h5>
+                    <button class="btn btn-outline-primary btn-sm fw-bold" onclick="loadAuditLogs(1)">
+                        <i class="fa-solid fa-rotate me-1"></i> Segarkan Log
+                    </button>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-5">
+                        <div class="input-group">
+                            <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                            <input type="text" id="filter-audit-search" class="form-control" placeholder="Cari aktivitas, nama hotel, atau user..." onkeyup="if(event.key==='Enter') loadAuditLogs(1)">
+                            <button class="btn btn-primary" onclick="loadAuditLogs(1)">Cari</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover align-middle">
+                        <thead class="table-dark">
+                            <tr>
+                                <th style="width: 5%;" class="text-center">#</th>
+                                <th style="width: 18%;">Waktu / Tanggal</th>
+                                <th style="width: 20%;">Pengguna / Operator</th>
+                                <th>Deskripsi Perubahan Data / Aksi</th>
+                                <th style="width: 15%;">IP & Perangkat</th>
+                            </tr>
+                        </thead>
+                        <tbody id="audit-logs-tbody">
+                            <tr><td colspan="5" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat jejak riwayat...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div id="audit-pagination" class="d-flex justify-content-between align-items-center mt-3"></div>
             </div>
         </div>
     </div>
@@ -541,7 +585,7 @@
 
     <!-- MODAL TAMBAH PEMBAYARAN KAS SAUDI / VENDOR -->
     <div class="modal fade" id="modalAddPayment" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-success text-white">
                     <h5 class="modal-title fw-bold"><i class="fa-solid fa-cash-register me-2"></i>Input Pembayaran Kas Saudi / Vendor</h5>
@@ -558,7 +602,7 @@
                         <div class="row g-2 mb-3">
                             <div class="col-6">
                                 <label class="form-label fw-bold">Tanggal Pembayaran <span class="text-danger">*</span></label>
-                                <input type="date" name="payment_date" id="pay-date" class="form-control" required value="2026-12-03">
+                                <input type="date" name="payment_date" id="pay-date" class="form-control" required value="2026-12-04">
                             </div>
                             <div class="col-6">
                                 <label class="form-label fw-bold">Metode Pembayaran <span class="text-danger">*</span></label>
@@ -569,12 +613,45 @@
                                 </select>
                             </div>
                         </div>
+
+                        <!-- SECTION RINCIAN MULTI-RESERVASI (EMAIL #303) -->
+                        <div class="mb-3 p-3 bg-light rounded border">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <label class="form-label fw-bold mb-0 text-primary">
+                                    <i class="fa-solid fa-list-check me-1"></i> Rincian Pembayaran Per Reservasi / Hotel (Email #303)
+                                </label>
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="addPaymentItemRow()">
+                                    <i class="fa-solid fa-plus me-1"></i> + Tambah Rincian
+                                </button>
+                            </div>
+                            <div class="small text-muted mb-2">
+                                Digunakan bila 1x bayar cash Saudi mencakup lebih dari 1 reservasi (misal: 10.000 SAR deposit Hotel A & 19.575 SAR pelunasan Hotel B).
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered bg-white mb-0 align-middle">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Nama Hotel</th>
+                                            <th style="width: 22%;">No. Reservasi</th>
+                                            <th style="width: 22%;">Tipe Bayar</th>
+                                            <th style="width: 24%;">Nominal (SAR)</th>
+                                            <th style="width: 8%;" class="text-center">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="payment-items-tbody">
+                                        <!-- Dynamic sub-items -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Nominal Pembayaran (SAR) <span class="text-danger">*</span></label>
+                            <label class="form-label fw-bold">Total Nominal Pembayaran (SAR) <span class="text-danger">*</span></label>
                             <div class="input-group">
                                 <span class="input-group-text fw-bold">SAR</span>
-                                <input type="number" step="0.01" name="amount_sar" class="form-control fw-bold text-end" placeholder="Contoh: 15000.00" required>
+                                <input type="number" step="0.01" name="amount_sar" id="pay-amount-sar" class="form-control fw-bold text-end fs-5 text-success" placeholder="Contoh: 15000.00" required>
                             </div>
+                            <small class="text-muted">Total otomatis terkalkulasi saat rincian diisi, atau bisa diinput manual langsung.</small>
                         </div>
                         <div class="mb-3">
                             <label class="form-label fw-bold">Nomor Referensi / Bukti Kuitansi</label>
@@ -598,7 +675,7 @@
 
     <!-- MODAL DETAIL PEMBAYARAN -->
     <div class="modal fade" id="modalDetailPayment" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-dark text-white">
                     <h5 class="modal-title fw-bold"><i class="fa-solid fa-receipt me-2 text-warning"></i>Detail Bukti Kas & Pembayaran</h5>
@@ -725,22 +802,36 @@
                                     const voucherText = a.voucher_number ? `No. Res: <b>${a.voucher_number}</b>` : '-';
                                     const statusClass = getStatusBadgeClass(a.reservation_hotel_status);
 
+                                    const due = parseFloat(a.remaining_due_sar) || 0;
+                                    const charge = parseFloat(a.total_charge_sar) || 0;
+                                    const paid = parseFloat(a.total_paid_sar) || (parseFloat(a.paid_transfer_sar) || 0) + (parseFloat(a.paid_cash_saudi_sar) || 0);
+                                    let payBadge = '';
+                                    if (charge > 0 && due <= 0) {
+                                        payBadge = '<span class="badge bg-success"><i class="fa-solid fa-check-circle me-1"></i>LUNAS</span>';
+                                    } else if (paid > 0 && due > 0) {
+                                        payBadge = `<span class="badge bg-warning text-dark"><i class="fa-solid fa-clock me-1"></i>BELUM LUNAS<br><small>Sisa: ${due.toLocaleString()} SAR</small></span>`;
+                                    } else if (charge > 0) {
+                                        payBadge = `<span class="badge bg-danger"><i class="fa-solid fa-circle-exclamation me-1"></i>BELUM LUNAS<br><small>${charge.toLocaleString()} SAR</small></span>`;
+                                    } else {
+                                        payBadge = '<span class="badge bg-success"><i class="fa-solid fa-check-circle me-1"></i>LUNAS</span>';
+                                    }
+
                                     allocRows += `
                                         <tr id="row-alloc-${a.id}">
-                                            <td style="width: 9%;"><span class="badge ${cityBadge}">${a.city}</span></td>
-                                            <td style="width: 17%;" class="fw-bold">${a.hotel_name_raw}</td>
-                                            <td style="width: 16%;"><span class="badge bg-light text-dark border fw-bold">${supName}</span></td>
-                                            <td style="width: 14%;"><small>${cIn} s/d<br>${cOut} (${a.total_nights}N)</small></td>
-                                            <td style="width: 14%;"><small class="fw-semibold">${a.room_summary_text || '-'}</small></td>
-                                            <td style="width: 10%;"><small class="text-muted">${voucherText}</small></td>
-                                            <td style="width: 8%;">
+                                            <td style="width: 8%;"><span class="badge ${cityBadge}">${a.city}</span></td>
+                                            <td style="width: 16%;" class="fw-bold">${a.hotel_name_raw}</td>
+                                            <td style="width: 14%;"><span class="badge bg-light text-dark border fw-bold">${supName}</span></td>
+                                            <td style="width: 13%;"><small>${cIn} s/d<br>${cOut} (${a.total_nights}N)</small></td>
+                                            <td style="width: 13%;"><small class="fw-semibold">${a.room_summary_text || '-'}</small></td>
+                                            <td style="width: 9%;"><small class="text-muted">${voucherText}</small></td>
+                                            <td style="width: 7%;">
                                                 <select class="form-select inline-select" onchange="inlineUpdateMeals(${a.id}, this.value)">
                                                     <option value="FB" ${a.meals_plan === 'FB' ? 'selected' : ''}>FB</option>
                                                     <option value="BB" ${a.meals_plan === 'BB' ? 'selected' : ''}>BB</option>
                                                     <option value="RO" ${a.meals_plan === 'RO' ? 'selected' : ''}>RO</option>
                                                 </select>
                                             </td>
-                                            <td style="width: 12%;">
+                                            <td style="width: 10%;">
                                                 <select class="form-select inline-select ${statusClass}" onchange="inlineUpdateStatusWithColor(this, ${a.id})">
                                                     <option value="CONFIRMED" ${a.reservation_hotel_status === 'CONFIRMED' ? 'selected' : ''}>CONFIRMED</option>
                                                     <option value="CHECKED_IN" ${a.reservation_hotel_status === 'CHECKED_IN' ? 'selected' : ''}>CHECK IN</option>
@@ -750,6 +841,7 @@
                                                     <option value="CANCELLED" ${a.reservation_hotel_status === 'CANCELLED' ? 'selected' : ''}>CANCELLED</option>
                                                 </select>
                                             </td>
+                                            <td style="width: 10%;">${payBadge}</td>
                                             <td style="width: 5%;" class="text-center">
                                                 <button class="btn btn-outline-danger btn-action" title="Hapus (Wajib Alasan)" onclick="deleteAllocationWithReason(${a.id})">
                                                     <i class="fa-solid fa-trash"></i>
@@ -759,7 +851,7 @@
                                     `;
                                 });
                             } else {
-                                allocRows = '<tr><td colspan="8" class="text-center text-muted py-2 small">Belum ada alokasi hotel untuk rombongan ini.</td></tr>';
+                                allocRows = '<tr><td colspan="10" class="text-center text-muted py-2 small">Belum ada alokasi hotel untuk rombongan ini.</td></tr>';
                             }
 
                             html += `
@@ -790,6 +882,7 @@
                                                     <th>No. Reservasi</th>
                                                     <th>Meals</th>
                                                     <th>Status</th>
+                                                    <th>Status Bayar</th>
                                                     <th class="text-center">Aksi</th>
                                                 </tr>
                                             </thead>
@@ -988,10 +1081,10 @@
             loadVendorPayments();
         }
 
-        // LOAD 10-COLUMN ALLOCATIONS TABLE (EMAIL #296)
+        // LOAD 10-COLUMN ALLOCATIONS TABLE (EMAIL #296 & EMAIL #304 STATUS BAYAR)
         function loadVendorAllocations10Col() {
             const tbody = document.getElementById('vendor-alloc-table-body');
-            tbody.innerHTML = '<tr><td colspan="11" class="text-center py-3 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat alokasi kamar vendor...</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="12" class="text-center py-3 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat alokasi kamar vendor...</td></tr>';
 
             let url = `/api/v1/namiroh-hotel/allocations?per_page=50`;
             if (currentVendorId) {
@@ -1007,6 +1100,20 @@
                             const cIn = a.check_in ? a.check_in.substring(0, 10) : '-';
                             const cOut = a.check_out ? a.check_out.substring(0, 10) : '-';
                             const statusClass = getStatusBadgeClass(a.reservation_hotel_status);
+
+                            const due = parseFloat(a.remaining_due_sar) || 0;
+                            const charge = parseFloat(a.total_charge_sar) || 0;
+                            const paid = parseFloat(a.total_paid_sar) || (parseFloat(a.paid_transfer_sar) || 0) + (parseFloat(a.paid_cash_saudi_sar) || 0);
+                            let payBadge = '';
+                            if (charge > 0 && due <= 0) {
+                                payBadge = '<span class="badge bg-success px-2 py-1"><i class="fa-solid fa-check-circle me-1"></i>LUNAS</span>';
+                            } else if (paid > 0 && due > 0) {
+                                payBadge = `<span class="badge bg-warning text-dark px-2 py-1"><i class="fa-solid fa-clock me-1"></i>BELUM LUNAS<br><small>Sisa: ${due.toLocaleString()} SAR</small></span>`;
+                            } else if (charge > 0) {
+                                payBadge = `<span class="badge bg-danger px-2 py-1"><i class="fa-solid fa-circle-exclamation me-1"></i>BELUM LUNAS<br><small>${charge.toLocaleString()} SAR</small></span>`;
+                            } else {
+                                payBadge = '<span class="badge bg-success px-2 py-1"><i class="fa-solid fa-check-circle me-1"></i>LUNAS</span>';
+                            }
 
                             return `
                                 <tr id="row-vendor-alloc-${a.id}">
@@ -1035,6 +1142,7 @@
                                     <td class="text-center fw-bold">${a.qty_quad || 0}</td>
                                     <td class="text-center fw-bold">${a.qty_quint || 0}</td>
                                     <td class="fw-semibold text-end">${a.rooms_pricing_text || '-'}</td>
+                                    <td class="text-center">${payBadge}</td>
                                     <td class="text-center">
                                         <div class="btn-group btn-group-sm">
                                             <button class="btn btn-outline-info btn-action" title="Detail" onclick="viewDetail(${a.id})"><i class="fa-solid fa-eye"></i></button>
@@ -1045,7 +1153,7 @@
                             `;
                         }).join('');
                     } else {
-                        tbody.innerHTML = '<tr><td colspan="11" class="text-center py-3 text-muted">Belum ada jadwal alokasi kamar untuk vendor ini.</td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="12" class="text-center py-3 text-muted">Belum ada jadwal alokasi kamar untuk vendor ini.</td></tr>';
                     }
                 });
         }
@@ -1112,7 +1220,64 @@
             if (currentVendorId) {
                 document.getElementById('pay-supplier-id').value = currentVendorId;
             }
+            document.getElementById('payment-items-tbody').innerHTML = '';
+            document.getElementById('pay-amount-sar').value = '';
             new bootstrap.Modal(document.getElementById('modalAddPayment')).show();
+        }
+
+        function addPaymentItemRow(hotelName = '', resNo = '', payType = 'Pelunasan', amount = '') {
+            const tbody = document.getElementById('payment-items-tbody');
+            const rowId = 'pay-item-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+            const tr = document.createElement('tr');
+            tr.id = rowId;
+            tr.innerHTML = `
+                <td>
+                    <input type="text" class="form-control form-control-sm item-hotel" placeholder="Contoh: Hotel A" value="${hotelName}">
+                </td>
+                <td>
+                    <input type="text" class="form-control form-control-sm item-res" placeholder="No. Res 1234" value="${resNo}">
+                </td>
+                <td>
+                    <select class="form-select form-select-sm item-type">
+                        <option value="Deposit" ${payType === 'Deposit' ? 'selected' : ''}>Deposit</option>
+                        <option value="Pelunasan" ${payType === 'Pelunasan' ? 'selected' : ''}>Pelunasan</option>
+                        <option value="DP" ${payType === 'DP' ? 'selected' : ''}>DP</option>
+                        <option value="Cicilan" ${payType === 'Cicilan' ? 'selected' : ''}>Cicilan</option>
+                        <option value="Lainnya" ${payType === 'Lainnya' ? 'selected' : ''}>Lainnya</option>
+                    </select>
+                </td>
+                <td>
+                    <input type="number" step="0.01" class="form-control form-control-sm text-end fw-bold item-amount" placeholder="0.00" value="${amount}" oninput="recalcPaymentTotalFromItems()">
+                </td>
+                <td class="text-center">
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removePaymentItemRow('${rowId}')">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        }
+
+        function removePaymentItemRow(rowId) {
+            const el = document.getElementById(rowId);
+            if (el) el.remove();
+            recalcPaymentTotalFromItems();
+        }
+
+        function recalcPaymentTotalFromItems() {
+            const amounts = document.querySelectorAll('#payment-items-tbody .item-amount');
+            let sum = 0;
+            let hasItem = false;
+            amounts.forEach(input => {
+                const v = parseFloat(input.value);
+                if (!isNaN(v) && v > 0) {
+                    sum += v;
+                    hasItem = true;
+                }
+            });
+            if (hasItem) {
+                document.getElementById('pay-amount-sar').value = sum.toFixed(2);
+            }
         }
 
         function inlineUpdateMeals(id, mealsPlan) {
@@ -1263,6 +1428,37 @@
                         const sup = p.supplier ? p.supplier.name : `Vendor #${p.supplier_id}`;
                         const grp = p.allocation?.group?.group_name || p.allocation?.hotel_name_raw || '-';
 
+                        let itemsHtml = '';
+                        if (p.items && p.items.length > 0) {
+                            itemsHtml = `
+                                <div class="mt-3">
+                                    <h6 class="fw-bold text-dark"><i class="fa-solid fa-list-check me-1"></i> Rincian Multi-Reservasi (Email #303)</h6>
+                                    <table class="table table-sm table-bordered mt-2 bg-white">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Nama Hotel</th>
+                                                <th>No. Reservasi</th>
+                                                <th>Tipe</th>
+                                                <th class="text-end">Nominal (SAR)</th>
+                                                <th>Catatan</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            ${p.items.map(it => `
+                                                <tr>
+                                                    <td><b>${it.hotel_name || '-'}</b></td>
+                                                    <td><span class="badge bg-light text-dark border">${it.reservation_number || '-'}</span></td>
+                                                    <td><span class="badge bg-info text-dark">${it.payment_type || 'Pelunasan'}</span></td>
+                                                    <td class="text-end fw-bold text-success">${Number(it.amount_sar).toLocaleString(undefined, {minimumFractionDigits: 2})} SAR</td>
+                                                    <td><small class="text-muted">${it.notes || '-'}</small></td>
+                                                </tr>
+                                            `).join('')}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            `;
+                        }
+
                         modalBody.innerHTML = `
                             <div class="p-3 bg-light rounded">
                                 <div><b>Vendor Muassasah:</b> <span class="text-primary fw-bold">${sup}</span></div>
@@ -1273,12 +1469,13 @@
                                 <div><b>Terkait Rombongan:</b> ${grp}</div>
                                 <div><b>Catatan:</b> ${p.remarks || '-'}</div>
                             </div>
+                            ${itemsHtml}
                         `;
                     }
                 });
         }
 
-        // SUBMIT ADD PAYMENT
+        // SUBMIT ADD PAYMENT (DENGAN MULTI-RESERVASI EMAIL #303)
         document.getElementById('formAddPayment').addEventListener('submit', function(e) {
             e.preventDefault();
             const form = e.target;
@@ -1286,13 +1483,31 @@
             btn.disabled = true;
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Menyimpan...';
 
+            const itemRows = document.querySelectorAll('#payment-items-tbody tr');
+            const items = [];
+            itemRows.forEach(tr => {
+                const hName = tr.querySelector('.item-hotel')?.value.trim();
+                const rNo = tr.querySelector('.item-res')?.value.trim();
+                const pType = tr.querySelector('.item-type')?.value;
+                const amt = parseFloat(tr.querySelector('.item-amount')?.value);
+                if (!isNaN(amt) && amt > 0) {
+                    items.push({
+                        hotel_name: hName || 'Hotel',
+                        reservation_number: rNo || null,
+                        payment_type: pType || 'Pelunasan',
+                        amount_sar: amt
+                    });
+                }
+            });
+
             const payload = {
                 supplier_id: parseInt(form.supplier_id.value),
                 payment_date: form.payment_date.value,
                 payment_method: form.payment_method.value,
                 amount_sar: parseFloat(form.amount_sar.value),
                 payment_reference: form.payment_reference.value,
-                remarks: form.remarks.value
+                remarks: form.remarks.value,
+                items: items
             };
 
             fetch('/api/v1/namiroh-hotel/finance/payments', {
@@ -1494,6 +1709,68 @@
                 resDiv.innerHTML = `<div class="alert alert-danger py-2">Error: ${err.message}</div>`;
             });
         });
+
+        // AUDIT TRAIL LOGS (EMAIL #304)
+        function loadAuditLogs(page = 1) {
+            const tbody = document.getElementById('audit-logs-tbody');
+            if (!tbody) return;
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat jejak riwayat...</td></tr>';
+
+            const searchInput = document.getElementById('filter-audit-search');
+            const search = searchInput ? searchInput.value.trim() : '';
+            let url = `/api/v1/namiroh-hotel/audit-logs?page=${page}&per_page=20`;
+            if (search) url += `&search=${encodeURIComponent(search)}`;
+
+            fetch(url, { headers: { 'Accept': 'application/json' } })
+                .then(r => r.json())
+                .then(res => {
+                    if (res.status && res.data) {
+                        const items = res.data.data || res.data;
+                        if (items.length > 0) {
+                            tbody.innerHTML = items.map((l, idx) => {
+                                const num = ((res.data.current_page || 1) - 1) * (res.data.per_page || 20) + idx + 1;
+                                const user = l.creator ? `${l.creator.name || 'User'} (${l.creator.email || '-'})` : (l.user_id ? `User #${l.user_id}` : 'Sistem / Operator');
+                                const time = l.created_at ? l.created_at.replace('T', ' ').substring(0, 19) : '-';
+                                let badgeColor = 'bg-secondary';
+                                if (l.action && l.action.includes('DELETE')) badgeColor = 'bg-danger';
+                                else if (l.action && (l.action.includes('PEMBAYARAN') || l.action.includes('KAS'))) badgeColor = 'bg-success';
+                                else if (l.action && l.action.includes('UPDATE')) badgeColor = 'bg-warning text-dark';
+                                else if (l.action && l.action.includes('TAMBAH')) badgeColor = 'bg-primary';
+
+                                return `
+                                    <tr>
+                                        <td class="text-center fw-bold">${num}</td>
+                                        <td><i class="fa-regular fa-clock me-1 text-muted"></i>${time}</td>
+                                        <td><span class="fw-bold text-dark">${user}</span></td>
+                                        <td><span class="badge ${badgeColor} me-1">${l.action ? l.action.split(' ')[0] : 'LOG'}</span> ${l.action || '-'}</td>
+                                        <td><small class="text-muted"><i class="fa-solid fa-network-wired me-1"></i>${l.ip_address || '127.0.0.1'}</small></td>
+                                    </tr>
+                                `;
+                            }).join('');
+
+                            const pagEl = document.getElementById('audit-pagination');
+                            if (pagEl && res.data.last_page > 1) {
+                                pagEl.innerHTML = `
+                                    <div class="small text-muted">Halaman ${res.data.current_page} dari ${res.data.last_page} (${res.data.total} total log)</div>
+                                    <div class="btn-group btn-group-sm">
+                                        <button class="btn btn-outline-secondary" ${res.data.current_page <= 1 ? 'disabled' : ''} onclick="loadAuditLogs(${res.data.current_page - 1})">Prev</button>
+                                        <button class="btn btn-outline-secondary" ${res.data.current_page >= res.data.last_page ? 'disabled' : ''} onclick="loadAuditLogs(${res.data.current_page + 1})">Next</button>
+                                    </div>
+                                `;
+                            } else if (pagEl) {
+                                pagEl.innerHTML = `<div class="small text-muted">Total: ${res.data.total || items.length} log riwayat</div>`;
+                            }
+                        } else {
+                            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Belum ada riwayat aktivitas.</td></tr>';
+                        }
+                    } else {
+                        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-danger">Gagal memuat log riwayat.</td></tr>';
+                    }
+                })
+                .catch(err => {
+                    tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-danger">Error: ${err.message}</td></tr>`;
+                });
+        }
 
         // INIT LOAD ON DOM READY
         document.addEventListener('DOMContentLoaded', () => {

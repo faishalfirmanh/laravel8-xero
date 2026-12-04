@@ -154,6 +154,17 @@ class HotelAllocationController extends Controller
                 }
             }
 
+            // Catat Audit Trail
+            try {
+                \App\Models\LogHistory::create([
+                    'created_by' => auth()->id() ?: 1,
+                    'user_id'    => auth()->id() ?: 1,
+                    'ip_address' => $request->ip() ?: '127.0.0.1',
+                    'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                    'action'     => "TAMBAH ALOKASI HOTEL #{$allocation->id} ({$allocation->hotel_name_raw}, {$allocation->city}, In: {$allocation->check_in}, Status: {$allocation->reservation_hotel_status})",
+                ]);
+            } catch (\Throwable $t) {}
+
             DB::commit();
             return $this->success($allocation->load(['group', 'supplier', 'rooms']), 'Alokasi hotel berhasil disimpan', 201);
         } catch (\Exception $e) {
@@ -187,7 +198,27 @@ class HotelAllocationController extends Controller
             $data['total_nights'] = max(0, round(($out - $in) / 86400));
         }
 
+        $oldStatus = $allocation->reservation_hotel_status;
         $allocation->update($data);
+
+        // Catat Audit Trail
+        try {
+            $changedDesc = [];
+            if (isset($data['reservation_hotel_status'])) $changedDesc[] = "Status: {$oldStatus} -> {$data['reservation_hotel_status']}";
+            if (isset($data['meals_plan'])) $changedDesc[] = "Meals: {$data['meals_plan']}";
+            if (isset($data['check_in'])) $changedDesc[] = "In: {$data['check_in']}";
+            if (isset($data['check_out'])) $changedDesc[] = "Out: {$data['check_out']}";
+            $descStr = !empty($changedDesc) ? implode(', ', $changedDesc) : 'Update data alokasi';
+
+            \App\Models\LogHistory::create([
+                'created_by' => auth()->id() ?: 1,
+                'user_id'    => auth()->id() ?: 1,
+                'ip_address' => $request->ip() ?: '127.0.0.1',
+                'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                'action'     => "UPDATE ALOKASI HOTEL #{$id} ({$allocation->hotel_name_raw}) - {$descStr}",
+            ]);
+        } catch (\Throwable $t) {}
+
         return $this->success($allocation->load(['group', 'rooms', 'supplier']), 'Alokasi hotel berhasil diperbarui');
     }
 

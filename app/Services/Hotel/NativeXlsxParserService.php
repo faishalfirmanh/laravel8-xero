@@ -130,22 +130,35 @@ class NativeXlsxParserService
     }
 
     /**
-     * Convert Excel serial date to Y-m-d format
+     * Convert Excel serial date to Y-m-d format without timezone shift
      */
     public static function excelDateToDate($serial): ?string
     {
         if (empty($serial)) {
             return null;
         }
-        if (is_numeric($serial) && $serial > 30000 && $serial < 70000) {
-            // Excel epoch is 1899-12-30
-            $days = (int) $serial;
-            $timestamp = ($days - 25569) * 86400;
-            return date('Y-m-d', $timestamp);
+        $str = trim((string) $serial);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $str)) {
+            return $str;
         }
-        $parsed = strtotime($serial);
+        if (is_numeric($str) && (float)$str > 30000 && (float)$str < 70000) {
+            $days = (int) round((float) $str);
+            $timestamp = ($days - 25569) * 86400;
+            return gmdate('Y-m-d', $timestamp);
+        }
+
+        // Handle string formats like "24-Jun-26", "2-Jul-26", "24-Jun-2026", "24/12/2026"
+        $formats = ['j-M-y', 'd-M-y', 'j-M-Y', 'd-M-Y', 'd/m/Y', 'j/n/Y', 'Y-m-d'];
+        foreach ($formats as $fmt) {
+            $dt = \DateTime::createFromFormat($fmt, $str, new \DateTimeZone('UTC'));
+            if ($dt !== false) {
+                return $dt->format('Y-m-d');
+            }
+        }
+
+        $parsed = strtotime($str);
         if ($parsed !== false) {
-            return date('Y-m-d', $parsed);
+            return gmdate('Y-m-d', $parsed);
         }
         return null;
     }
