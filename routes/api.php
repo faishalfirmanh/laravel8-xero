@@ -873,6 +873,44 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
         ]);
     });
 
+    // 13. Import 33 Broker Files Runner (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/import-33-brokers/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        ini_set('max_execution_time', '300');
+        ini_set('memory_limit', '512M');
+
+        try {
+            $zipPath = storage_path('app/brokers.zip');
+            if (!file_exists($zipPath)) {
+                return response()->json(['status' => false, 'message' => 'brokers.zip missing in storage/app/'], 404);
+            }
+
+            $parser = new \App\Services\Hotel\NativeXlsxParserService();
+            $importer = new \App\Services\Hotel\HotelExcelImportService($parser);
+
+            $result = $importer->import33BrokerFiles($zipPath);
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Berhasil mengimpor seluruh berkas 33 Broker (Syarikah)!',
+                'data' => $result,
+                'total_allocations' => \App\Models\Hotel\HotelAllocation::count(),
+                'total_payments'    => \App\Models\Hotel\HotelVendorPayment::count(),
+                'total_suppliers'   => \App\Models\Hotel\HotelSupplier::count(),
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => false,
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ], 500);
+        }
+    });
+
     // 10. Check Existing Users & Password Diagnosis (Secured with KEY_PUBLIC_MIDDLEWARE)
     Route::get('/check-users/{token}', function ($token) {
         if ($token !== 'TubrukGajah2019#') {

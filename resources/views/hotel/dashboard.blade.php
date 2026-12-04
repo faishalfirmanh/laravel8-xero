@@ -248,15 +248,16 @@
                         <thead class="table-primary">
                             <tr>
                                 <th>1. Nama Grup Keberangkatan</th>
-                                <th>2. Status Confirm</th>
-                                <th>3. Nama Hotel</th>
-                                <th>4. Check In</th>
-                                <th>5. Check Out</th>
-                                <th class="text-center">6. DBL</th>
-                                <th class="text-center">7. TRPL</th>
-                                <th class="text-center">8. QUAD</th>
-                                <th class="text-center">9. QUINT</th>
-                                <th>10. Harga Room / Biaya (SAR)</th>
+                                <th>2. Broker (Syarikah)</th>
+                                <th>3. Status Confirm</th>
+                                <th>4. Nama Hotel</th>
+                                <th>5. Check In</th>
+                                <th>6. Check Out</th>
+                                <th class="text-center">7. DBL</th>
+                                <th class="text-center">8. TRPL</th>
+                                <th class="text-center">9. QUAD</th>
+                                <th class="text-center">10. QUINT</th>
+                                <th>Harga Room / Biaya (SAR)</th>
                                 <th class="text-center" style="width: 80px;">Aksi</th>
                             </tr>
                         </thead>
@@ -726,14 +727,12 @@
 
                                     allocRows += `
                                         <tr id="row-alloc-${a.id}">
-                                            <td style="width: 10%;"><span class="badge ${cityBadge}">${a.city}</span></td>
-                                            <td style="width: 18%;" class="fw-bold">${a.hotel_name_raw}</td>
-                                            <td style="width: 15%;"><small>${cIn} s/d<br>${cOut} (${a.total_nights}N)</small></td>
+                                            <td style="width: 9%;"><span class="badge ${cityBadge}">${a.city}</span></td>
+                                            <td style="width: 17%;" class="fw-bold">${a.hotel_name_raw}</td>
+                                            <td style="width: 16%;"><span class="badge bg-light text-dark border fw-bold">${supName}</span></td>
+                                            <td style="width: 14%;"><small>${cIn} s/d<br>${cOut} (${a.total_nights}N)</small></td>
                                             <td style="width: 14%;"><small class="fw-semibold">${a.room_summary_text || '-'}</small></td>
-                                            <td style="width: 18%;">
-                                                <small class="d-block text-primary fw-semibold">${supName}</small>
-                                                <small class="text-muted">${voucherText}</small>
-                                            </td>
+                                            <td style="width: 10%;"><small class="text-muted">${voucherText}</small></td>
                                             <td style="width: 8%;">
                                                 <select class="form-select inline-select" onchange="inlineUpdateMeals(${a.id}, this.value)">
                                                     <option value="FB" ${a.meals_plan === 'FB' ? 'selected' : ''}>FB</option>
@@ -785,11 +784,12 @@
                                                 <tr>
                                                     <th>Kota</th>
                                                     <th>Hotel</th>
+                                                    <th>Broker (Syarikah)</th>
                                                     <th>Check In - Out</th>
                                                     <th>Komposisi Kamar</th>
-                                                    <th>Syarikah & No. Reservasi</th>
+                                                    <th>No. Reservasi</th>
                                                     <th>Meals</th>
-                                                    <th>Status (Warna Email #297)</th>
+                                                    <th>Status</th>
                                                     <th class="text-center">Aksi</th>
                                                 </tr>
                                             </thead>
@@ -1012,7 +1012,10 @@
                                 <tr id="row-vendor-alloc-${a.id}">
                                     <td>
                                         <span class="fw-bold text-dark">${grpName}</span>
-                                        ${a.voucher_number ? `<br><small class="text-muted">Voucher: ${a.voucher_number}</small>` : ''}
+                                        ${a.voucher_number ? `<br><small class="text-muted">No. Res: ${a.voucher_number}</small>` : ''}
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-light text-dark border fw-bold">${a.supplier ? a.supplier.name : 'Muassasah'}</span>
                                     </td>
                                     <td>
                                         <select class="form-select inline-select ${statusClass}" onchange="inlineUpdateStatusWithColor(this, ${a.id})">

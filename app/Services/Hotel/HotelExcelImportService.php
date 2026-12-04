@@ -419,4 +419,180 @@ class HotelExcelImportService
 
         return $results;
     }
+
+    /**
+     * Import all 33 individual Broker Excel files from Email #301
+     */
+    public function import33BrokerFiles(string $brokersZipPath): array
+    {
+        $extractDir = storage_path('app/brokers');
+        if (!is_dir($extractDir)) {
+            mkdir($extractDir, 0755, true);
+        }
+
+        // Unzip brokers.zip
+        $zip = new \ZipArchive();
+        if ($zip->open($brokersZipPath) === true) {
+            $zip->extractTo($extractDir);
+            $zip->close();
+        }
+
+        $files = glob($extractDir . '/*.xlsx');
+        $totalBookings = 0;
+        $totalPayments = 0;
+        $totalBrokers = 0;
+
+        DB::beginTransaction();
+        try {
+            foreach ($files as $filePath) {
+                $rawFileName = basename($filePath, '.xlsx');
+                $brokerName = trim($rawFileName);
+                $cleanCode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '_', $brokerName), 0, 30));
+
+                $supplier = HotelSupplier::firstOrCreate(
+                    ['supplier_code' => $cleanCode],
+                    ['name' => $brokerName, 'is_active' => true]
+                );
+                $totalBrokers++;
+
+                $sheets = $this->parser->parseXlsx($filePath);
+                foreach ($sheets as $sheetName => $rows) {
+                    foreach ($rows as $rNum => $r) {
+                        if ($rNum < 6) continue;
+
+                        $grpRaw = trim($r['A'] ?? '');
+                        $vouchRaw = trim($r['B'] ?? '');
+                        $hotelRaw = trim($r['C'] ?? '');
+                        $cinRaw = trim($r['D'] ?? '');
+                        $coutRaw = trim($r['E'] ?? '');
+                        $nightsRaw = trim($r['F'] ?? '');
+
+                        $cinDate = NativeXlsxParserService::excelDateToDate($cinRaw);
+                        $coutDate = NativeXlsxParserService::excelDateToDate($coutRaw);
+
+                        $dblQty = (int) (is_numeric($r['G'] ?? null) ? $r['G'] : 0);
+                        $trplQty = (int) (is_numeric($r['H'] ?? null) ? $r['H'] : 0);
+                        $quadQty = (int) (is_numeric($r['I'] ?? null) ? $r['I'] : 0);
+                        $quintQty = (int) (is_numeric($r['J'] ?? null) ? $r['J'] : 0);
+
+                        $pDbl = (float) (is_numeric($r['K'] ?? null) ? $r['K'] : 0);
+                        $pTrpl = (float) (is_numeric($r['L'] ?? null) ? $r['L'] : 0);
+                        $pQuad = (float) (is_numeric($r['M'] ?? null) ? $r['M'] : 0);
+                        $pQuint = (float) (is_numeric($r['N'] ?? null) ? $r['N'] : 0);
+
+                        $chargeSar = (float) (is_numeric($r['S'] ?? null) ? $r['S'] : 0);
+                        if ($chargeSar > 9999999.00) $chargeSar = 0;
+
+                        if (!empty($hotelRaw) && !in_array(strtoupper($hotelRaw), ['0', '-', 'PRICE', 'CHARGE', 'REMARKS', 'TRPL', 'QUD', 'QNT', 'DBL']) && ($cinDate || $chargeSar > 0)) {
+                            $groupName = !empty($grpRaw) && !is_numeric($grpRaw) ? $grpRaw : (!empty($vouchRaw) ? "Grup " . $vouchRaw : "Grup {$brokerName} #{$rNum}");
+                            $paxTotal = ($dblQty * 2) + ($trplQty * 3) + ($quadQty * 4) + ($quintQty * 5);
+
+                            $group = HotelGroup::firstOrCreate(
+                                ['group_code' => "BRK-{$cleanCode}-{$rNum}"],
+                                [
+                                    'group_name'      => $groupName,
+                                    'source_category' => 'AGEN',
+                                    'departure_date'  => $cinDate ?: date('Y-m-d'),
+                                    'total_pax'       => $paxTotal ?: 40,
+                                    'season_type'     => 'umroh_reguler',
+                                    'source_sheet'    => $brokerName,
+                                ]
+                            );
+
+                            $city = (stripos($hotelRaw, 'MADINAH') !== false) ? 'MADINAH' : 'MAKKAH';
+                            $nightInt = is_numeric($nightsRaw) ? (int)$nightsRaw : 4;
+
+                            $alloc = HotelAllocation::create([
+                                'group_id'                 => $group->id,
+                                'supplier_id'              => $supplier->id,
+                                'hotel_name_raw'           => trim($hotelRaw),
+                                'city'                     => $city,
+                                'check_in'                 => $cinDate ?: date('Y-m-d'),
+                                'check_out'                => $coutDate ?: date('Y-m-d', strtotime('+4 days')),
+                                'total_nights'             => $nightInt,
+                                'allocated_pax'            => $group->total_pax,
+                                'meals_plan'               => 'FB',
+                                'reservation_hotel_status' => 'CONFIRMED',
+                                'voucher_number'           => $vouchRaw ?: null,
+                                'total_charge_sar'         => $chargeSar,
+                                'remaining_due_sar'        => $chargeSar,
+                                'remarks'                  => "Broker: {$brokerName} Row: {$rNum}",
+                            ]);
+
+                            if ($dblQty > 0) {
+                                HotelAllocationRoom::create([
+                                    'allocation_id' => $alloc->id,
+                                    'room_type'     => 'DOUBLE',
+                                    'quantity'      => $dblQty,
+                                    'nights'        => $nightInt,
+                                    'rate_sar'      => $pDbl,
+                                    'charge_sar'    => $dblQty * $nightInt * $pDbl,
+                                ]);
+                            }
+                            if ($trplQty > 0) {
+                                HotelAllocationRoom::create([
+                                    'allocation_id' => $alloc->id,
+                                    'room_type'     => 'TRIPLE',
+                                    'quantity'      => $trplQty,
+                                    'nights'        => $nightInt,
+                                    'rate_sar'      => $pTrpl,
+                                    'charge_sar'    => $trplQty * $nightInt * $pTrpl,
+                                ]);
+                            }
+                            if ($quadQty > 0) {
+                                HotelAllocationRoom::create([
+                                    'allocation_id' => $alloc->id,
+                                    'room_type'     => 'QUAD',
+                                    'quantity'      => $quadQty,
+                                    'nights'        => $nightInt,
+                                    'rate_sar'      => $pQuad,
+                                    'charge_sar'    => $quadQty * $nightInt * $pQuad,
+                                ]);
+                            }
+                            if ($quintQty > 0) {
+                                HotelAllocationRoom::create([
+                                    'allocation_id' => $alloc->id,
+                                    'room_type'     => 'QUINT',
+                                    'quantity'      => $quintQty,
+                                    'nights'        => $nightInt,
+                                    'rate_sar'      => $pQuint,
+                                    'charge_sar'    => $quintQty * $nightInt * $pQuint,
+                                ]);
+                            }
+
+                            $totalBookings++;
+                        }
+
+                        $payDate = trim($r['Y'] ?? '');
+                        $payAmount = trim($r['Z'] ?? '');
+                        $payRef = trim($r['AA'] ?? '');
+
+                        if (!empty($payAmount) && is_numeric($payAmount) && (float)$payAmount > 0) {
+                            $dateVal = NativeXlsxParserService::excelDateToDate($payDate) ?: date('Y-m-d');
+                            HotelVendorPayment::create([
+                                'supplier_id'       => $supplier->id,
+                                'payment_date'      => $dateVal,
+                                'payment_method'    => 'BANK_TRANSFER',
+                                'amount_sar'        => (float)$payAmount,
+                                'payment_reference' => $payRef ?: null,
+                                'remarks'           => "Broker {$brokerName} Row {$rNum}",
+                            ]);
+                            $totalPayments++;
+                        }
+                    }
+                }
+            }
+
+            DB::commit();
+            return [
+                'status'         => true,
+                'total_brokers'  => $totalBrokers,
+                'total_bookings' => $totalBookings,
+                'total_payments' => $totalPayments,
+            ];
+        } catch (\Exception $e) {
+            DB::rollBack();
+            throw $e;
+        }
+    }
 }
