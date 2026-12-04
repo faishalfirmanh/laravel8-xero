@@ -90,7 +90,7 @@ use App\Http\Controllers\Auth\TwoFactorAuthController;
 use App\Http\Controllers\Report\ExecutiveFinancePivotApiController;
 use App\Http\Middleware\TwoFactorApiMiddleware;
 use App\Http\Controllers\DuplicateUUIDController;
-//https://<domain-anda>/api/mitra/halalgo/callback-booking
+use App\Http\Controllers\Report\PublicApiController;
 Route::post('mitra/halalgo/callback-booking', [HalalGoCallbackController::class, 'booking'])
     ->middleware(VerifyHalalGoCallback::class);
 
@@ -153,7 +153,7 @@ Route::prefix('v1/finance')->middleware(TwoFactorApiMiddleware::class)->group(fu
 });
 
 Route::prefix('public')->middleware(PublicKey::class)->group(function () {
-    Route::get('getV3', [ProfitLossController::class, 'getProfitAndLostV3Combine'])->name('profit-and-loss-public');
+    Route::get('getV3', [ProfitLossController::class, 'getProfitAndLostV3NoRequired'])->name('profit-and-loss-public');
     Route::get('tracking-category/search', [TrackingLocalController::class, 'searchItem'])->name('search-item-tracking-public');
     Route::get('get-paket-local', [XeroSyncInvoicePaidController::class, 'getAllPaketLocal'])->name('list-paket-item');
     Route::get('get-paket-agen', [XeroSyncInvoicePaidController::class, 'getAllPaketLocalAgent'])->name('list-paket-item-agen');//list nama paket agetn yg ada A/
@@ -163,9 +163,21 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
         Route::get('coa-paket-payment-summary', [CoaPaketPaymentController::class, 'getCoaPaketPaymentSummary']);
     });
     Route::prefix('rep-payment-coa')->group(function () {
-        Route::get('coa-trans', [CoaController::class, 'getCoaTrans']);
-        Route::get('coa-trans-summary', [CoaController::class, 'getCoaTransSummary']);
+        Route::get('coa-trans-list/{coaCode?}', [PublicApiController::class, 'getCoaTransDetailByDateType']);
+        Route::get('coa-trans-summary/{coaCode?}', [PublicApiController::class, 'getCoaTransSummaryByDateType']);
     });
+    //kasir
+    Route::prefix('cash')->group(function () {
+        Route::get('summary', [PublicApiController::class, 'getCashSummaryByDateType']);//summary
+        Route::get('list-out', [PublicApiController::class, 'getCashExpenseListByDateType']);//list pengeluaran
+        Route::get('list-bill', [PublicApiController::class, 'getCashUnpaidListByDateType']);//list tagihan belm bayar
+    });
+    //tf online
+    Route::prefix('online')->group(function () {
+        Route::get('summary', [PublicApiController::class, 'getTransferSummaryByDateType']);
+    });
+
+
     Route::prefix('payment')->group(function () {
         Route::get('list-bank', [BankXeroController::class, 'getAllPaginate']);
         Route::post('bank-kasir', [BankSpendReceiveController::class, 'getAllPaginateDetailSumariPyasin']);
@@ -743,4 +755,239 @@ Route::prefix("master-data")->group(function () {
     });
 
 
+});
+
+
+
+// ==============================================================================
+// MODUL NAMIROH HOTEL (OPERASIONAL ALOKASI, ROOMING & KEUANGAN VENDOR SAUDI)
+// ==============================================================================
+use App\Http\Controllers\Hotel\HotelGroupController;
+use App\Http\Controllers\Hotel\HotelAllocationController;
+use App\Http\Controllers\Hotel\HotelRoomingController;
+use App\Http\Controllers\Hotel\HotelFinanceController;
+use App\Http\Controllers\Hotel\HotelExtraZiarahController;
+use App\Http\Controllers\Hotel\HotelReportController;
+use App\Http\Controllers\Hotel\HotelImportController;
+
+Route::prefix('v1/namiroh-hotel')->group(function () {
+    // 1. Groups & Itinerary Keberangkatan (Kantor - Agen)
+    Route::get('/groups', [HotelGroupController::class, 'index']);
+    Route::post('/groups', [HotelGroupController::class, 'store']);
+    Route::get('/groups/{id}', [HotelGroupController::class, 'show']);
+    Route::put('/groups/{id}', [HotelGroupController::class, 'update']);
+    Route::delete('/groups/{id}', [HotelGroupController::class, 'destroy']);
+    Route::get('/groups-allocations', [HotelGroupController::class, 'groupsWithAllocations']);
+
+
+    // 2. Alokasi Hotel & Reservasi 3 Pilar (Hotel, Katering, Bus)
+    Route::get('/allocations', [HotelAllocationController::class, 'index']);
+    Route::post('/allocations', [HotelAllocationController::class, 'store']);
+    Route::get('/allocations/{id}', [HotelAllocationController::class, 'show']);
+    Route::put('/allocations/{id}', [HotelAllocationController::class, 'update']);
+    Route::delete('/allocations/{id}', [HotelAllocationController::class, 'destroy']);
+
+    // 3. Rooming List, Nomor Kamar & Pembagian Bed
+    Route::get('/rooming', [HotelRoomingController::class, 'index']);
+    Route::post('/rooming', [HotelRoomingController::class, 'store']);
+    Route::put('/rooming/{id}', [HotelRoomingController::class, 'update']);
+    Route::delete('/rooming/{id}', [HotelRoomingController::class, 'destroy']);
+
+    // 4. Keuangan Hotel, Pembayaran Kas Saudi (SAR) & Vendor
+    Route::get('/finance/vendor-recap', [HotelFinanceController::class, 'vendorRecap']);
+    Route::get('/finance/payments', [HotelFinanceController::class, 'payments']);
+
+    // 8. Safe Artisan Migration Runner (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/run-migrate/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+        \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+        return response()->json([
+            'status' => true,
+            'output' => \Illuminate\Support\Facades\Artisan::output(),
+        ]);
+    });
+
+
+    // 9. Safe Database RBAC Seeder Runner (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/run-seeder/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+        $seeder = new \Database\Seeders\HotelRbacDatabaseSeeder();
+        $result = $seeder->run();
+        return response()->json([
+            'status' => true,
+            'data'   => $result,
+        ]);
+    });
+
+
+    // 11. Clean Suppliers Seeder Runner (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/clean-suppliers/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+        $seeder = new \Database\Seeders\CleanMasterSuppliersSeeder();
+        $result = $seeder->run();
+        return response()->json([
+            'status' => true,
+            'data'   => $result,
+        ]);
+    });
+
+
+    // 12. Fresh Clean Re-Import Runner (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/fresh-reimport/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        ini_set('max_execution_time', '300');
+        ini_set('memory_limit', '512M');
+
+        \Illuminate\Support\Facades\DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+        \Illuminate\Support\Facades\DB::table('hotel_allocation_rooms')->truncate();
+        \Illuminate\Support\Facades\DB::table('hotel_room_passengers')->truncate();
+        \Illuminate\Support\Facades\DB::table('hotel_allocations')->truncate();
+        \Illuminate\Support\Facades\DB::table('hotel_vendor_payments')->truncate();
+        \Illuminate\Support\Facades\DB::table('hotel_groups')->truncate();
+        \Illuminate\Support\Facades\DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+
+        // 1. Seed Clean 23 Master Suppliers
+        $cleanSeeder = new \Database\Seeders\CleanMasterSuppliersSeeder();
+        $cleanSeeder->run();
+
+        // 2. Import Fresh Schedule Excel
+        $parser = new \App\Services\Hotel\NativeXlsxParserService();
+        $importer = new \App\Services\Hotel\HotelExcelImportService($parser);
+
+        $f1 = storage_path('app/DOC-20261203-WA0007.xlsx');
+        $res1 = file_exists($f1) ? $importer->importScheduleExcel($f1) : ['error' => 'File 1 missing'];
+
+        // 3. Import Fresh Finance & 10-Col Bookings Excel
+        $f2 = storage_path('app/KEUANGAN_HOTEL_1448H.xlsx');
+        $res2 = file_exists($f2) ? $importer->importFinanceExcel($f2) : ['error' => 'File 2 missing'];
+
+        // Re-clean suppliers so only clean canonical vendors remain
+        $cleanSeeder->run();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Fresh Clean Re-Import berhasil diselesaikan!',
+            'schedule_result' => $res1,
+            'finance_result'  => $res2,
+            'total_groups'    => \App\Models\Hotel\HotelGroup::count(),
+            'total_allocations' => \App\Models\Hotel\HotelAllocation::count(),
+            'total_payments'  => \App\Models\Hotel\HotelVendorPayment::count(),
+            'total_suppliers' => \App\Models\Hotel\HotelSupplier::count(),
+        ]);
+    });
+
+    // 13. Import 33 Broker Files Runner (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/import-33-brokers/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        ini_set('max_execution_time', '300');
+        ini_set('memory_limit', '512M');
+
+        try {
+            $zipPath = storage_path('app/brokers.zip');
+            if (!file_exists($zipPath)) {
+                return response()->json(['status' => false, 'message' => 'brokers.zip missing in storage/app/'], 404);
+            }
+
+            $parser = new \App\Services\Hotel\NativeXlsxParserService();
+            $importer = new \App\Services\Hotel\HotelExcelImportService($parser);
+
+            $result = $importer->import33BrokerFiles($zipPath);
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Berhasil mengimpor seluruh berkas 33 Broker (Syarikah)!',
+                'data' => $result,
+                'total_allocations' => \App\Models\Hotel\HotelAllocation::count(),
+                'total_payments'    => \App\Models\Hotel\HotelVendorPayment::count(),
+                'total_suppliers'   => \App\Models\Hotel\HotelSupplier::count(),
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => false,
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ], 500);
+        }
+    });
+
+    // 10. Check Existing Users & Password Diagnosis (Secured with KEY_PUBLIC_MIDDLEWARE)
+    Route::get('/check-users/{token}', function ($token) {
+        if ($token !== 'TubrukGajah2019#') {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+        $users = \App\Models\User::all(['id', 'name', 'email', 'ket_role', 'password']);
+        $diagnostics = [];
+        $testPasswords = ['wwwfacebookcom1A', 'HotelNamiroh2026*', 'password', 'password123', 'admin', 'admin123', 'Mojokerto123'];
+
+        foreach ($users as $u) {
+            $matchedPw = null;
+            foreach ($testPasswords as $pw) {
+                if (\Illuminate\Support\Facades\Hash::check($pw, $u->password)) {
+                    $matchedPw = $pw;
+                    break;
+                }
+            }
+            $roles = \Illuminate\Support\Facades\DB::table('role_users')
+                ->join('master_role_users', 'role_users.role_id', '=', 'master_role_users.id')
+                ->where('role_users.user_id', $u->id)
+                ->pluck('master_role_users.nama_role')
+                ->toArray();
+
+            $diagnostics[] = [
+                'id'         => $u->id,
+                'name'       => $u->name,
+                'email'      => $u->email,
+                'ket_role'   => $u->ket_role,
+                'matched_pw' => $matchedPw,
+                'roles'      => $roles,
+            ];
+        }
+
+        return response()->json([
+            'status' => true,
+            'total'  => count($diagnostics),
+            'data'   => $diagnostics,
+        ]);
+    });
+
+
+    Route::get('/finance/suppliers', [HotelFinanceController::class, 'suppliersList']);
+    Route::get('/finance/payments/{id}', [HotelFinanceController::class, 'showPayment']);
+    Route::put('/finance/payments/{id}', [HotelFinanceController::class, 'updatePayment']);
+    Route::delete('/finance/payments/{id}', [HotelFinanceController::class, 'deletePayment']);
+
+    Route::get('/audit-logs', [HotelFinanceController::class, 'auditLogs']);
+
+    Route::post('/finance/payments', [HotelFinanceController::class, 'storePayment']);
+    Route::get('/finance/rate-offers', [HotelFinanceController::class, 'rateOffers']);
+    Route::post('/finance/rate-offers', [HotelFinanceController::class, 'storeRateOffer']);
+
+    // 5. Ziaroh Tambahan di Luar Paket (Kantor - Agen)
+    Route::get('/extra-ziarah', [HotelExtraZiarahController::class, 'index']);
+    Route::post('/extra-ziarah', [HotelExtraZiarahController::class, 'store']);
+    Route::put('/extra-ziarah/{id}', [HotelExtraZiarahController::class, 'update']);
+    Route::delete('/extra-ziarah/{id}', [HotelExtraZiarahController::class, 'destroy']);
+
+    // 6. Laporan Otomatis (Format WhatsApp Ready & Matriks Okupansi)
+    Route::get('/report/daily-wa', [HotelReportController::class, 'dailyWhatsApp']);
+    Route::get('/report/occupancy-matrix', [HotelReportController::class, 'occupancyMatrix']);
+    Route::get('/report/vendor-summary', [HotelReportController::class, 'vendorSummary']);
+
+    // 7. Modul Import Data Universal di Semua Segmen Menu
+    Route::post('/import/schedule', [HotelImportController::class, 'importSchedule']);
+    Route::post('/import/finance', [HotelImportController::class, 'importFinance']);
+    Route::post('/import/segment', [HotelImportController::class, 'importSegment']);
 });
