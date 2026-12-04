@@ -10,6 +10,9 @@ use App\Http\Controllers\MasterData\JamaahApiXeroController;
 use App\Http\Controllers\MasterData\ProducAndServiceXeroLocalController;
 use App\Http\Controllers\MekariWaTestController;
 use App\Http\Controllers\Report\CoaPaketPaymentController;
+use App\Http\Controllers\Report\OpenPublic\RetailApiController;
+use App\Http\Controllers\Report\OpenPublic\AgentApiController;
+use App\Http\Controllers\Report\OpenPublic\KloterController;
 use App\Http\Controllers\Report\ProfitLossController;
 use App\Http\Controllers\Toko\MasterData\UnitController;
 use App\Http\Controllers\Toko\MasterData\ProductUomController;
@@ -166,17 +169,25 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
         Route::get('coa-trans-list/{coaCode?}', [PublicApiController::class, 'getCoaTransDetailByDateType']);
         Route::get('coa-trans-summary/{coaCode?}', [PublicApiController::class, 'getCoaTransSummaryByDateType']);
     });
-    //kasir
+    //kasir retail
     Route::prefix('cash')->group(function () {
         Route::get('summary', [PublicApiController::class, 'getCashSummaryByDateType']);//summary
         Route::get('list-out', [PublicApiController::class, 'getCashExpenseListByDateType']);//list pengeluaran
         Route::get('list-bill', [PublicApiController::class, 'getCashUnpaidListByDateType']);//list tagihan belm bayar
     });
-    //tf online
+    //tf online retail
     Route::prefix('online')->group(function () {
-        Route::get('summary', [PublicApiController::class, 'getTransferSummaryByDateType']);
+        Route::get('summary', [RetailApiController::class, 'getTransferSummaryByDateType']);
+        Route::get('list', [RetailApiController::class, 'getTransferListByDateType']);
     });
 
+    Route::prefix('agen')->group(function () {
+        Route::get('summary', [AgentApiController::class, 'getCoaPaketPaymentSummaryV2']);
+        Route::get('list', [AgentApiController::class, 'getInvoiceByPaketArrival']);
+    });
+    Route::prefix('kloter')->group(function () {
+        Route::get('list', [KloterController::class, 'getProfitAndLostV3NoRequired']);
+    });
 
     Route::prefix('payment')->group(function () {
         Route::get('list-bank', [BankXeroController::class, 'getAllPaginate']);

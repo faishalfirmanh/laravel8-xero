@@ -15,14 +15,22 @@ class InvoiceAllXeroRepo extends BaseRepository
         parent::__construct($model);
     }
 
-    public function sumUnpaid(string $start, string $end, array $paketIds = []): array
+    public function sumUnpaid(string $start, string $end, array $paketIds = [], string $dateColumn = 'issue_date'): array
     {
-        $total = '(inv.less_nominal * inv.nominal_currency)';   // tagihan dalam rupiah
+        // Map filter_waktu ke kolom aktual di invoices_all_from_xeros
+        $columnMap = [
+            'tgl_bayar' => 'issue_date',   // TODO: ganti ke kolom payment date jika ada
+            'tgl_faktur' => 'issue_date',   // TODO: ganti ke kolom invoice/faktur date
+            'issue_date' => 'issue_date',   // fallback langsung
+        ];
+        $col = $columnMap[$dateColumn] ?? 'issue_date';
+
+        $total = '(inv.less_nominal * inv.nominal_currency)';
 
         $invoices = DB::table('invoices_all_from_xeros AS inv')
             ->where('inv.status', 'AUTHORISED')
-            ->whereDate('inv.issue_date', '>=', $start)
-            ->whereDate('inv.issue_date', '<=', $end)
+            ->whereDate('inv.' . $col, '>=', $start)
+            ->whereDate('inv.' . $col, '<=', $end)
             ->whereRaw("$total > 0")
             ->whereExists(function ($sub) use ($paketIds) {
                 $sub->select(DB::raw(1))
@@ -47,7 +55,7 @@ class InvoiceAllXeroRepo extends BaseRepository
                 'inv.nominal_currency',
             ])
             ->selectRaw("$total AS total_rupiah")
-            ->orderBy('inv.issue_date')
+            ->orderBy('inv.' . $col)
             ->orderBy('inv.id')
             ->get();
 

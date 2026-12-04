@@ -144,10 +144,161 @@ class PublicApiController extends Controller
     }
 
 
+    private function paketInvoiceSql(?string $depFrom = null, ?string $depTo = null): string
+    {
+
+        $ok = $this->paketOkSql('k', $depFrom, $depTo);
+        return "SELECT d.parent_inv_id,
+
+                       MIN(k.departure_date) AS dep_min,
+
+                       SUBSTRING_INDEX(GROUP_CONCAT(k.nama_paket ORDER BY k.departure_date, k.id SEPARATOR '||'), '||', 1) AS nama_pick
+
+                FROM item_detail_invoices d
+
+                JOIN items_paket_all_from_xeros k ON k.id = d.item_id
+
+                WHERE {$ok}
+
+                GROUP BY d.parent_inv_id";
+
+    }
+    private function paketOkSql(string $k, ?string $depFrom = null, ?string $depTo = null): string
+    {
+        $ok = "{$k}.departure_date IS NOT NULL AND COALESCE({$k}.nama_paket, '') NOT LIKE 'A/%'";
+
+        if ($depFrom !== null && $depTo !== null) {
+            // dinormalkan lewat Carbon (Y-m-d), aman diinline ke SQL
+            $from = Carbon::parse($depFrom)->toDateString();
+            $to = Carbon::parse($depTo)->toDateString();
+            $ok .= " AND {$k}.departure_date BETWEEN '{$from}' AND '{$to}'";
+        }
+
+        return $ok;
+    }
+
+    public function getTransferListByDateType(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'page' => 'nullable|integer|min:1',
+            'limit' => 'nullable|integer|min:1',
+            'keyword' => 'nullable|string',
+            'filter_waktu' => 'nullable|in:tgl_berangkat,tgl_bayar,tgl_faktur',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date|after_or_equal:date_from',
+            'bank_id' => 'nullable|in:' . implode(',', self::TRANSFER_BANK_IDS),
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error($validator->errors(), 422);
+        }
+
+        $filterWaktu = $request->input('filter_waktu', 'tgl_berangkat');
+        [$dateFrom, $dateTo] = $this->dateRange($request);
+
+        $start = Carbon::parse($dateFrom)->startOfDay()->toDateTimeString();
+        $endExclusive = Carbon::parse($dateTo)->addDay()->startOfDay()->toDateTimeString();
+
+        $byBerangkat = $filterWaktu === 'tgl_berangkat';
+
+        $bankIds = $request->filled('bank_id')
+            ? [(string) $request->input('bank_id')]
+            : self::TRANSFER_BANK_IDS;
+
+        $inner = DB::table('transaction_nominal_bank_accounts as t')
+            ->join('invoices_all_from_xeros as i', 'i.id', '=', 't.id_parent_invoice')
+            ->leftJoin('data_jamaah_xeros as jc', 'jc.id', '=', 'i.contact_id')
+            ->leftJoin('users as u', 'u.id', '=', 't.created_by')
+            ->whereIn('t.uuid_bank', $bankIds)
+            ->whereNull('t.trans_transfer_bank_id')
+            ->whereRaw('COALESCE(t.total_base_receive, 0) <> 0');
+        $this->applyPaketFilter($inner, 't', $byBerangkat ? $dateFrom : null, $byBerangkat ? $dateTo : null);
+
+        if ($filterWaktu === 'tgl_faktur') {
+            $inner->where('i.issue_date', '>=', $start)
+                ->where('i.issue_date', '<', $endExclusive);
+        } elseif ($filterWaktu === 'tgl_bayar') {
+            $inner->whereRaw('t.date_transaction BETWEEN ? AND ?', [$dateFrom, $dateTo]);
+        }
+
+        $namaPaket = 'CASE WHEN t.item_id_for_payment IS NOT NULL THEN kp.nama_paket ELSE vi.nama_pick END';
+        $departure = 'CASE WHEN t.item_id_for_payment IS NOT NULL THEN kp.departure_date ELSE vi.dep_min END';
+
+        $inner->selectRaw("
+            t.id                                    AS payment_id,
+            t.uuid_bank                             AS bank_id,
+            t.date_transaction                      AS date_transaction,
+            COALESCE(t.total_base_receive, 0)       AS amount_base,
+            t.nominal_receive                       AS amount,
+            i.id                                    AS invoice_id,
+            i.invoice_number                        AS invoice_number,
+            COALESCE(jc.full_name, i.contact_name)  AS contact_name,
+            i.issue_date                            AS issue_date,
+            i.due_date                              AS due_date,
+            i.invoice_total                         AS invoice_total,
+            i.invoice_total * COALESCE(NULLIF(i.nominal_currency, 0), 1) AS total_tagihan,
+            i.code_curr                             AS currency,
+            i.status                                AS invoice_status,
+            t.item_id_for_payment                   AS item_id_for_payment,
+            {$namaPaket}                            AS nama_paket,
+            {$departure}                            AS departure_date,
+            t.reference_detail                      AS reference,
+            u.name                                  AS dibuat_oleh
+        ");
+
+        $list = DB::query()->fromSub($inner, 'x');
+
+        if ($request->filled('keyword')) {
+            $like = '%' . addcslashes((string) $request->input('keyword'), '\\%_') . '%';
+            $list->where(function ($q) use ($like) {
+                $q->whereRaw('x.contact_name COLLATE utf8mb4_unicode_ci LIKE ?', [$like])
+                    ->orWhereRaw('x.invoice_number COLLATE utf8mb4_unicode_ci LIKE ?', [$like])
+                    ->orWhereRaw('x.reference COLLATE utf8mb4_unicode_ci LIKE ?', [$like]);
+            });
+        }
+
+        $page = max((int) $request->input('page', 1), 1);
+        $limit = max((int) $request->input('limit', 20), 1);
+
+        $total = (clone $list)->count();
+
+        $bankNames = $this->bankNameMap(self::TRANSFER_BANK_IDS);
+
+        $rows = $list
+            ->orderBy('x.date_transaction')
+            ->orderBy('x.payment_id')
+            ->forPage($page, $limit)
+            ->get()
+            ->map(function ($r) use ($bankNames) {
+                $r->bank_name = $bankNames->get($r->bank_id);
+
+                return $r;
+            });
+
+        $paginator = new LengthAwarePaginator($rows->values(), $total, $limit, $page);
+
+        return $this->autoResponse($paginator);
+    }
+
+    private function applyPaketFilter($query, string $t = 't', ?string $depFrom = null, ?string $depTo = null)
+    {
+        $okKp = $this->paketOkSql('kp', $depFrom, $depTo);
+        $vi = $this->paketInvoiceSql($depFrom, $depTo);
+
+        return $query
+            ->leftJoin('items_paket_all_from_xeros as kp', function ($j) use ($t, $okKp) {
+                $j->on('kp.id', '=', "{$t}.item_id_for_payment")->whereRaw($okKp);
+            })
+            ->leftJoin(DB::raw("({$vi}) as vi"), 'vi.parent_inv_id', '=', "{$t}.id_parent_invoice")
+            ->whereRaw($this->paketWhereSql($t));
+    }
+
+
+
     public function getTransferSummaryByDateType(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'filter_waktu' => 'nullable|in:tgl_bayar,tgl_faktur',
+            'filter_waktu' => 'nullable|in:tgl_berangkat,tgl_bayar,tgl_faktur',
             'date_from' => 'nullable|date',
             'date_to' => 'nullable|date|after_or_equal:date_from',
         ]);
@@ -157,6 +308,7 @@ class PublicApiController extends Controller
         }
 
         $filterWaktu = $request->input('filter_waktu', 'tgl_bayar');
+        $byBerangkat = $filterWaktu === 'tgl_berangkat';
         $byFaktur = $filterWaktu === 'tgl_faktur';
         [$dateFrom, $dateTo] = $this->dateRange($request);
 
@@ -203,10 +355,20 @@ class PublicApiController extends Controller
 
         // Belum lunas: total (invoice unik) dan per bank
         $in = implode(',', array_fill(0, count($ids), '?'));
-        $filter = $byFaktur
-            ? 'AND i.issue_date >= ? AND i.issue_date < ?'
-            : 'AND t.date_transaction >= ? AND t.date_transaction < ?';
-        $bindings = array_merge($ids, [$start, $endExclusive]);
+        $bindings = $ids;
+
+        if ($byBerangkat) {
+            $filter = '';   // rentang berangkat dipasang di EXISTS di bawah
+        } elseif ($byFaktur) {
+            $filter = 'AND i.issue_date >= ? AND i.issue_date < ?';
+            $bindings = array_merge($bindings, [$start, $endExclusive]);
+        } else {
+            $filter = 'AND t.date_transaction >= ? AND t.date_transaction < ?';
+            $bindings = array_merge($bindings, [$start, $endExclusive]);
+        }
+
+        // invoice paket retail: departure_date terisi & nama_paket bukan 'A/%'
+        $ok = $this->paketOkSql('k', $byBerangkat ? $dateFrom : null, $byBerangkat ? $dateTo : null);
 
         $cte = "
         WITH bank_inv AS (
@@ -214,9 +376,16 @@ class PublicApiController extends Controller
             FROM transaction_nominal_bank_accounts t
             JOIN invoices_all_from_xeros i ON i.id = t.id_parent_invoice
             WHERE t.uuid_bank IN ({$in})
-              AND t.trans_transfer_bank_id IS NULL
-              AND t.id_fee_overpay IS NULL
-              {$filter}
+            AND t.trans_transfer_bank_id IS NULL
+            AND t.id_fee_overpay IS NULL
+            {$filter}
+            AND EXISTS (
+                SELECT 1
+                FROM item_detail_invoices d
+                JOIN items_paket_all_from_xeros k ON k.id = d.item_id
+                WHERE d.parent_inv_id = i.id
+                    AND {$ok}
+            )
             GROUP BY t.uuid_bank, t.id_parent_invoice
         ),
         unpaid AS (
@@ -232,7 +401,7 @@ class PublicApiController extends Controller
                     SUM(IF(overpay_id IS NULL, nominal_receive, nominal_spend)) AS paid_total
                 FROM transaction_nominal_bank_accounts
                 WHERE id_fee_overpay IS NULL
-                  AND id_parent_invoice IN (SELECT invoice_id FROM bank_inv)
+                AND id_parent_invoice IN (SELECT invoice_id FROM bank_inv)
                 GROUP BY id_parent_invoice
             ) p ON p.id_parent_invoice = i.id
             WHERE UPPER(i.status) = 'AUTHORISED'
@@ -1006,6 +1175,25 @@ class PublicApiController extends Controller
             ->groupBy('c.id', 'c.name', 'c.account_type', DB::raw('DATE(t.date_transaction)'))
             ->get()
             ->all();
+    }
+
+    private function paketWhereSql(string $t = 't'): string
+    {
+
+        return "(({$t}.item_id_for_payment IS NOT NULL AND kp.id IS NOT NULL)
+
+                 OR ({$t}.item_id_for_payment IS NULL AND vi.parent_inv_id IS NOT NULL))";
+    }
+
+    private function bankNameMap(array $ids)
+    {
+        $cols = Schema::getColumnListing('bank_xeros');
+        $nameCol = collect(['name', 'bank_name', 'nama_bank', 'account_name', 'nama'])
+            ->first(fn($c) => in_array($c, $cols, true));
+
+        return $nameCol
+            ? DB::table('bank_xeros')->whereIn('id', $ids)->pluck($nameCol, 'id')
+            : collect();
     }
 
     private function queryRevenueQtyDaily(int $coaId, $start, $endExclusive, string $dateType = 'payment'): array
