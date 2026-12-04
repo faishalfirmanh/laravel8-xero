@@ -113,12 +113,14 @@
                         });
                         window.location.reload();
                     }else{
-                          Swal.fire('Gagal!', response.statusText || 'Terjadi kesalahan.', 'error');
+                        const msg = (response && response.data && response.data.message) ? response.data.message : (response.statusText || 'Terjadi kesalahan.');
+                        Swal.fire('Gagal!', msg, 'error');
                     }
                     $("#loginModal").modal("hide")
                 })
                 .catch((err)=>{
-                    Swal.fire('Gagal!', err.message || 'Terjadi kesalahan.', 'error');
+                    const msg = (err && err.error && err.error.message) ? err.error.message : (err && err.message ? err.message : 'Email atau Password salah.');
+                    Swal.fire('Gagal!', msg, 'error');
                     //console.log('error select2 invoice',err);
                     $("#loginModal").modal("hide")
                 })

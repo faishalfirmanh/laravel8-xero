@@ -62,12 +62,18 @@
                     // Cek apakah punya anak (children)
                     const hasChildren = parent.children && parent.children.length > 0;
 
+                    // Deteksi modul Namiroh Hotel agar dibuka di tab baru
+                    const isHotelModule = (parent.slug === 'namiroh-hotel' || parent.route_name === 'namiroh-hotel');
+                    const targetAttr = isHotelModule ? 'target="_blank" rel="noopener noreferrer"' : '';
+                    const iconNewTab = isHotelModule ? ' <i class="fa-solid fa-arrow-up-right-from-square small text-info ms-1"></i>' : '';
+
                     // Render Parent Menu
                     menuHtml += `
                         <a href="${hasChildren ? '#' + collapseId : (parent.slug ? baseUrl + '/' + parent.slug : '#')}"
                            ${hasChildren ? 'data-toggle="collapse"' : ''}
+                           ${targetAttr}
                            class="list-group-item list-group-item-action bg-dark text-white ${hasChildren ? 'dropdown-toggle' : ''} text-capitalize">
-                            ${parent.nama_menu}
+                            ${parent.nama_menu}${iconNewTab}
                         </a>
                     `;
 
@@ -78,10 +84,13 @@
                         parent.children.forEach(child => {
                             // Gabungkan Base URL dengan Slug
                             const childUrl = child.slug ? `${baseUrl}/${child.slug}` : '#';
+                            const isChildHotel = (child.slug === 'namiroh-hotel' || child.route_name === 'namiroh-hotel');
+                            const childTargetAttr = isChildHotel ? 'target="_blank" rel="noopener noreferrer"' : '';
+                            const childIconNewTab = isChildHotel ? ' <i class="fa-solid fa-arrow-up-right-from-square small text-info ms-1"></i>' : '';
 
                             menuHtml += `
-                                <a href="${childUrl}" class="list-group-item list-group-item-action bg-secondary text-white pl-4 small text-capitalize">
-                                    ${child.nama_menu}
+                                <a href="${childUrl}" ${childTargetAttr} class="list-group-item list-group-item-action bg-secondary text-white pl-4 small text-capitalize">
+                                    ${child.nama_menu}${childIconNewTab}
                                 </a>
                             `;
                         });

@@ -35,6 +35,13 @@ use App\Http\Controllers\Report\LogHistoryController;
 //     return 'hello dunia';
 // });
 
+
+
+// Namiroh Hotel Management Dashboard
+Route::get('/namiroh-hotel', function () {
+    return view('hotel.dashboard');
+})->name('namiroh-hotel.dashboard');
+
 Route::view('/game', 'game', ['name' => 'game']);
 Route::get('/cek-path', function () {
     return [
