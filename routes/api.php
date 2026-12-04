@@ -90,7 +90,7 @@ use App\Http\Controllers\Auth\TwoFactorAuthController;
 use App\Http\Controllers\Report\ExecutiveFinancePivotApiController;
 use App\Http\Middleware\TwoFactorApiMiddleware;
 use App\Http\Controllers\DuplicateUUIDController;
-//https://<domain-anda>/api/mitra/halalgo/callback-booking
+use App\Http\Controllers\Report\PublicApiController;
 Route::post('mitra/halalgo/callback-booking', [HalalGoCallbackController::class, 'booking'])
     ->middleware(VerifyHalalGoCallback::class);
 
@@ -153,7 +153,7 @@ Route::prefix('v1/finance')->middleware(TwoFactorApiMiddleware::class)->group(fu
 });
 
 Route::prefix('public')->middleware(PublicKey::class)->group(function () {
-    Route::get('getV3', [ProfitLossController::class, 'getProfitAndLostV3Combine'])->name('profit-and-loss-public');
+    Route::get('getV3', [ProfitLossController::class, 'getProfitAndLostV3NoRequired'])->name('profit-and-loss-public');
     Route::get('tracking-category/search', [TrackingLocalController::class, 'searchItem'])->name('search-item-tracking-public');
     Route::get('get-paket-local', [XeroSyncInvoicePaidController::class, 'getAllPaketLocal'])->name('list-paket-item');
     Route::get('get-paket-agen', [XeroSyncInvoicePaidController::class, 'getAllPaketLocalAgent'])->name('list-paket-item-agen');//list nama paket agetn yg ada A/
@@ -163,9 +163,21 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
         Route::get('coa-paket-payment-summary', [CoaPaketPaymentController::class, 'getCoaPaketPaymentSummary']);
     });
     Route::prefix('rep-payment-coa')->group(function () {
-        Route::get('coa-trans', [CoaController::class, 'getCoaTrans']);
-        Route::get('coa-trans-summary', [CoaController::class, 'getCoaTransSummary']);
+        Route::get('coa-trans-list/{coaCode?}', [PublicApiController::class, 'getCoaTransDetailByDateType']);
+        Route::get('coa-trans-summary/{coaCode?}', [PublicApiController::class, 'getCoaTransSummaryByDateType']);
     });
+    //kasir
+    Route::prefix('cash')->group(function () {
+        Route::get('summary', [PublicApiController::class, 'getCashSummaryByDateType']);//summary
+        Route::get('list-out', [PublicApiController::class, 'getCashExpenseListByDateType']);//list pengeluaran
+        Route::get('list-bill', [PublicApiController::class, 'getCashUnpaidListByDateType']);//list tagihan belm bayar
+    });
+    //tf online
+    Route::prefix('online')->group(function () {
+        Route::get('summary', [PublicApiController::class, 'getTransferSummaryByDateType']);
+    });
+
+
     Route::prefix('payment')->group(function () {
         Route::get('list-bank', [BankXeroController::class, 'getAllPaginate']);
         Route::post('bank-kasir', [BankSpendReceiveController::class, 'getAllPaginateDetailSumariPyasin']);
