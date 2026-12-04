@@ -830,7 +830,7 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
         $result = $seeder->run();
         return response()->json([
             'status' => true,
-            'data'   => $result,
+            'data' => $result,
         ]);
     });
 
@@ -844,7 +844,7 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
         $result = $seeder->run();
         return response()->json([
             'status' => true,
-            'data'   => $result,
+            'data' => $result,
         ]);
     });
 
@@ -888,10 +888,10 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
             'status' => true,
             'message' => 'Fresh Clean Re-Import berhasil diselesaikan!',
             'schedule_result' => $res1,
-            'finance_result'  => $res2,
-            'total_groups'    => \App\Models\Hotel\HotelGroup::count(),
+            'finance_result' => $res2,
+            'total_groups' => \App\Models\Hotel\HotelGroup::count(),
             'total_allocations' => \App\Models\Hotel\HotelAllocation::count(),
-            'total_payments'  => \App\Models\Hotel\HotelVendorPayment::count(),
+            'total_payments' => \App\Models\Hotel\HotelVendorPayment::count(),
             'total_suppliers' => \App\Models\Hotel\HotelSupplier::count(),
         ]);
     });
@@ -921,8 +921,8 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
                 'message' => 'Berhasil mengimpor seluruh berkas 33 Broker (Syarikah)!',
                 'data' => $result,
                 'total_allocations' => \App\Models\Hotel\HotelAllocation::count(),
-                'total_payments'    => \App\Models\Hotel\HotelVendorPayment::count(),
-                'total_suppliers'   => \App\Models\Hotel\HotelSupplier::count(),
+                'total_payments' => \App\Models\Hotel\HotelVendorPayment::count(),
+                'total_suppliers' => \App\Models\Hotel\HotelSupplier::count(),
             ]);
         } catch (\Throwable $e) {
             return response()->json([
@@ -958,19 +958,19 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
                 ->toArray();
 
             $diagnostics[] = [
-                'id'         => $u->id,
-                'name'       => $u->name,
-                'email'      => $u->email,
-                'ket_role'   => $u->ket_role,
+                'id' => $u->id,
+                'name' => $u->name,
+                'email' => $u->email,
+                'ket_role' => $u->ket_role,
                 'matched_pw' => $matchedPw,
-                'roles'      => $roles,
+                'roles' => $roles,
             ];
         }
 
         return response()->json([
             'status' => true,
-            'total'  => count($diagnostics),
-            'data'   => $diagnostics,
+            'total' => count($diagnostics),
+            'data' => $diagnostics,
         ]);
     });
 
