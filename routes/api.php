@@ -94,6 +94,7 @@ use App\Http\Controllers\Report\ExecutiveFinancePivotApiController;
 use App\Http\Middleware\TwoFactorApiMiddleware;
 use App\Http\Controllers\DuplicateUUIDController;
 use App\Http\Controllers\Report\PublicApiController;
+use App\Http\Controllers\Report\OpenPublic\JamaahPublicController;
 Route::post('mitra/halalgo/callback-booking', [HalalGoCallbackController::class, 'booking'])
     ->middleware(VerifyHalalGoCallback::class);
 
@@ -195,7 +196,11 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
         Route::post('online', [BankSpendReceiveController::class, 'getAllPaginateDetailSumariOnline']);
         //getAllPaginateDetailSumariPyasin
     });
-    Route::get('jamaah', [DataApiJamaahController::class, 'getAllPaginate']);
+    Route::prefix('cs')->group(function () {
+        Route::get('jamaah', [JamaahPublicController::class, 'getJamaah']);
+        Route::get('paket', [JamaahPublicController::class, 'getPaketUmroh']);
+    });
+
 });
 
 Route::get('get_curr_local', [InvXeroController::class, 'getCurr'])->name('get_curr_local');

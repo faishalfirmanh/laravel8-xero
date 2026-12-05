@@ -118,4 +118,19 @@ class DataJamaahAlhidayah extends Model
     {
         return $this->hasOne(AlhidVill::class, 'id', 'location_village');
     }
+
+    public function getSuratVaksin()
+    {
+        return $this->hasOne(SuratRekomVaksinAlhid::class, 'id_nama_jamaah', 'id_jamaah');
+    }
+
+    public function getSuratRekom()
+    {
+        return $this->hasOne(SuratRekomPassporAlhid::class, 'jamaah_id', 'id_jamaah');
+    }
+
+    public function getSuratIzin()
+    {
+        return $this->hasOne(SuratIzinAlhid::class, 'id_nama_jamaah', 'id_jamaah');
+    }
 }
