@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Arr;
 use DB;
 use Illuminate\Support\Facades\Schema;
+use Log;
 // use App\Traits\ApiResponse;            // sesuaikan namespace trait ApiResponse milik project
 // use App\Traits\PaymentReportHelper;    // file 2_PaymentReportHelper.php
 // use App\Http\Repository\...\CoaRepo; TransBankRepo; InvoiceAllXeroRepo;  // sesuaikan namespace repo
@@ -58,12 +59,10 @@ class AgentApiController extends Controller
 
     public function getCoaPaketPaymentSummaryV2(Request $request)
     {
-        // --- Auth key ---
-        if ($request->get('key') !== 'TubrukGajah2019') {
-            return response()->json(['status' => false, 'message' => 'Unauthorized'], 401);
-        }
+        DB::listen(function ($q) {
+            Log::info('SQL ' . round($q->time) . 'ms', ['sql' => $q->sql, 'bindings' => $q->bindings]);
+        });
 
-        // --- Params ---
         $filterWaktu = $request->get('filter_waktu', 'tgl_bayar'); // 'tgl_bayar' | 'tgl_faktur'
 
         $columnMap = [
@@ -102,8 +101,15 @@ class AgentApiController extends Controller
             return $this->error('COA 6023 (fee agen) tidak ditemukan', 404);
         }
 
+        $t0 = microtime(true);
         $fee = $this->repo_trans_coa->sumByCoaId($coa->id, $dateFrom, $dateTo, $paketIds, $dateColumn);
+        $t1 = microtime(true);
         $belum = $this->repo_invoice->sumUnpaid($dateFrom, $dateTo, $paketIds, $dateColumn);
+        $t2 = microtime(true);
+        Log::info('coa-paket-summary', [
+            'fee_detik' => round($t1 - $t0, 2),
+            'belum_detik' => round($t2 - $t1, 2),
+        ]);
 
         return response()->json([
             'status' => true,
