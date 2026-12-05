@@ -2,7 +2,7 @@
 namespace App\Http\Repository\Transaction;
 
 use App\Http\Repository\BaseRepository;
-
+use Carbon\Carbon;
 use App\Models\Transaction\TransactionAllCoa;
 use Illuminate\Support\Facades\DB;
 class TransCoaRepo extends BaseRepository
@@ -20,7 +20,7 @@ class TransCoaRepo extends BaseRepository
         return $this->model->whereIn($column, $value);
     }
 
-    public function sumByCoaId(int $coaId, string $start, string $end, array $paketIds = [], string $dateColumn = 'date_transaction'): array
+   public function sumByCoaId(int $coaId, string $start, string $end, array $paketIds = [], string $dateColumn = 'date_transaction'): array
     {
         // Map filter_waktu ke kolom aktual di transaction_all_coas
         $columnMap = [
@@ -44,10 +44,13 @@ class TransCoaRepo extends BaseRepository
             }
         };
 
+        $from = Carbon::parse($start)->startOfDay()->toDateTimeString();
+        $toExclusive = Carbon::parse($end)->addDay()->startOfDay()->toDateTimeString();
+
         $q = DB::table('transaction_all_coas AS tc')
             ->where('tc.uuid_coa', $coaId)
-            ->whereDate('tc.' . $col, '>=', $start)
-            ->whereDate('tc.' . $col, '<=', $end)
+            ->where('tc.' . $col, '>=', $from)                   // sebelumnya: whereDate(..., '>=', $start)
+            ->where('tc.' . $col, '<', $toExclusive)
             ->whereIn('tc.uuid_detail', function ($sub) use ($invoiceHasPaket) {
                 $sub->select('idi.uuid_detail_inv')
                     ->from('item_detail_invoices AS idi')

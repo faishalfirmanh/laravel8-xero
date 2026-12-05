@@ -235,6 +235,7 @@ class AgentApiController extends Controller
             return [
                 'invoice_number' => $row->invoice_number,
                 'nama_jamaah' => $row->nama_jamaah,
+                 'nama_paket' => $namaPaket,
                 'nama_mitra_agent' => $namaMitra,
                 'phone_number' => $row->phone_number,
                 'total_tagihan' => $totalTagihan,
