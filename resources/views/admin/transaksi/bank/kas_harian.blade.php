@@ -131,7 +131,7 @@ $(document).ready(function () {
             delay: 250,
             data: function (params) {
                 return { page: params.page || 1, keyword: params.term || '', limit: 10, kolom_name: 'name',
-                     ids        : ['30', '21', '102', '33', '22', '24', '29', '27', '28', '25', '23']
+                     ids        : ['30', '20','21', '102', '33', '22', '24', '29', '27', '28', '25', '23']
                  };
             },
             processResults: function (response, params) {
