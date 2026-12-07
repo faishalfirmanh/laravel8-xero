@@ -6,6 +6,7 @@ use App\Http\Repository\BaseRepository;
 use App\Http\Repository\Support\PaketLineFilterSql;
 use App\Models\InvoicesAllFromXero;
 use DB;
+use Illuminate\Support\Carbon;
 
 class InvoiceAllXeroRepo extends BaseRepository
 {
@@ -15,6 +16,29 @@ class InvoiceAllXeroRepo extends BaseRepository
         parent::__construct($model);
     }
 
+    public function cekInvPelunasan(): array
+    {
+        $today = Carbon::today()->toDateString();
+        $plus3 = Carbon::today()->addDays(3)->toDateString();
+
+        // 1 query saja, ambil due_date >= today s/d +3 hari
+        $invoices = $this->model
+            ->where('status', '!=', 'PAID')
+            ->whereBetween('due_date', [$today, $plus3])
+            ->orderBy('due_date')
+            ->get();
+
+        // Pisah di PHP, bukan query ulang
+        $invNow = $invoices->filter(fn($i) => $i->due_date === $today)->values();
+        $inv3Days = $invoices->filter(fn($i) => $i->due_date > $today)->values();
+
+        return [
+            'count_now' => $invNow->count(),
+            'count_3' => $inv3Days->count(),
+            'list_now' => $invNow,
+            'list_3days' => $inv3Days,
+        ];
+    }
     public function sumUnpaid(string $start, string $end, array $paketIds = [], string $dateColumn = 'issue_date'): array
     {
         // Map filter_waktu ke kolom aktual di invoices_all_from_xeros

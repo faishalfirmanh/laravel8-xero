@@ -198,6 +198,11 @@ class DashboardController extends Controller
         return view('admin.transaksi.bank.list_bank');
     }
 
+    public function kasHarian()
+    {
+        return view('admin.transaksi.bank.kas_harian');
+    }
+
     public function getTransDetailBank($idBank = null)
     {
         return view('admin.transaksi.bank.list_trans_bank', ['id' => $idBank]);

@@ -95,6 +95,7 @@ use App\Http\Middleware\TwoFactorApiMiddleware;
 use App\Http\Controllers\DuplicateUUIDController;
 use App\Http\Controllers\Report\PublicApiController;
 use App\Http\Controllers\Report\OpenPublic\JamaahPublicController;
+use App\Http\Controllers\Report\OpenPublic\BootController;
 Route::post('mitra/halalgo/callback-booking', [HalalGoCallbackController::class, 'booking'])
     ->middleware(VerifyHalalGoCallback::class);
 
@@ -199,6 +200,10 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
     Route::prefix('cs')->group(function () {
         Route::get('jamaah', [JamaahPublicController::class, 'getJamaah']);
         Route::get('paket', [JamaahPublicController::class, 'getPaketUmroh']);
+    });
+    Route::prefix('boot')->group(function () {
+        Route::get('notif-tagihan', [BootController::class, 'cekNotifPelunasan'])->name('cek_tagihan');//INV = Hari ini dan status belum paid
+        Route::post('kirim-kuitansi', [BootController::class, 'kirimKuitansi'])->name('send_kuitansi');
     });
 
 });
@@ -352,6 +357,9 @@ Route::prefix("admin-web")->group(function () {
             //     Route::get('invoice', [InvXeroController::class, 'getAllPaginate'])->name('list-inv-xero-local');
             // });
 
+            Route::prefix('kas-harian')->group(function () {
+                Route::get('list', [BankSpendReceiveController::class, 'getKasHarian'])->name('list-kas-harian-all');
+            });
 
             Route::prefix('bank-trans')->group(function () {
                 Route::get('list', [BankSpendReceiveController::class, 'getAllPaginate'])->name('list-bank-all');

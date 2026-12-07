@@ -18,4 +18,8 @@ class BankXeroRepo extends BaseRepository
         return $this->model->firstOrCreate(['account_id' => $req['account_id']], $req);
     }
 
+    public function getModel()
+    {
+        return $this->model;
+    }
 }

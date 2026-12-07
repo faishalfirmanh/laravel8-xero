@@ -86,6 +86,54 @@ class BankSpendReceiveController extends Controller
         return $this->autoResponse($data);
     }
 
+    public function getKasHarian(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'page' => 'required|integer',
+            'keyword' => 'nullable|string',
+            'kolom_name' => 'required|string',
+            'limit' => 'required|integer',
+            'date_start' => 'nullable|date',
+            'date_end' => 'nullable|date',
+            'uuid_bank' => 'nullable|string',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error($validator->errors(), 422);
+        }
+
+        // Tidak ada kolom is_spend — filter by uuid_bank jika ada
+        $where = [];
+
+        if ($request->uuid_bank != null) {
+            $where['uuid_bank'] = $request->uuid_bank;
+        }
+
+        // trans_transfer_bank_id wajib null (bukan transaksi transfer antar bank)
+        $whereNull = ['trans_transfer_bank_id'];
+
+        $dateStart = $request->date_start ?? Carbon::today()->toDateString();
+        $dateEnd = $request->date_end ?? $request->date_start ?? Carbon::today()->toDateString();
+
+        $options = [
+            'where' => $where,
+            'whereNull' => $whereNull,
+            'date_start' => $dateStart,
+            'date_end' => $dateEnd,
+            'limit' => $request->limit,
+            'page' => $request->page,
+            'keyword' => $request->keyword,
+            'kolom_name' => $request->kolom_name,
+        ];
+
+        if ($request->keyword != null) {
+            $data = $this->repo_trans_all_bank->searchKasHarian($options);
+        } else {
+            $data = $this->repo_trans_all_bank->getKasHarianPaginate($options);
+        }
+
+        return $this->autoResponse($data);
+    }
     public function getAllPaginateDetailSumariOnline(Request $request)
     {
         $validator = Validator::make($request->all(), [

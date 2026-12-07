@@ -150,7 +150,8 @@ class MasterMenuSeeder extends Seeder
                     // 'purchase-suppliers',
                     'bank-trans',
                     'inv-hotel',
-                    'overpay'
+                    'overpay',
+                    'kas-harian'
                 ];
                 $slug_trans = [
                     'travel/admin/transaksi/sales-invoice',
@@ -163,6 +164,7 @@ class MasterMenuSeeder extends Seeder
                     'travel/admin/transaksi/bank-trans',
                     'travel/admin/transaksi/sales-inv-hotel',
                     'travel/admin/transaksi/overpay',
+                    'travel/admin/transaksi/kas-harian',
                 ];
 
                 $tp = 0;

@@ -8,6 +8,7 @@ use App\Http\Repository\Support\PaketLineFilterSql;
 use App\Models\MasterData\Coa;
 use App\Models\Transaction\TransactionNominalBankAccount;
 use DB;
+use Illuminate\Support\Carbon;
 
 class TransBankRepo extends BaseRepository
 {
@@ -20,6 +21,114 @@ class TransBankRepo extends BaseRepository
     public function wherenDataIn($column, $value)
     {
         return $this->model->whereIn($column, $value);
+    }
+
+    /**
+     * Base query builder untuk kas harian
+     * Dipakai bersama oleh search dan getAll
+     */
+    private function buildKasHarianQuery(array $options)
+    {
+        $where = $options['where'] ?? [];
+        $whereNull = $options['whereNull'] ?? ['trans_transfer_bank_id'];
+        $dateStart = $options['date_start'] ?? Carbon::today()->toDateString();
+        $dateEnd = $options['date_end'] ?? $dateStart;
+
+        $query = $this->model
+            ->with([])
+            ->whereBetween('date_transaction', [$dateStart, $dateEnd]);
+
+        // Filter kolom biasa (uuid_bank dll) jika ada
+        if (!empty($where)) {
+            $query->where($where);
+        }
+
+        // Wajib: trans_transfer_bank_id IS NULL
+        foreach ($whereNull as $col) {
+            $query->whereNull($col);
+        }
+
+        // Pengganti is_spend=1:
+        // Ambil yang total_base_spend tidak null DAN lebih dari 0
+        $query->where(function ($q) {
+            $q->whereNotNull('total_base_spend')
+                ->where('total_base_spend', '>', 0);
+        });
+
+        return $query;
+    }
+    /**
+     * Get kas harian dengan pagination (tanpa keyword)
+     * Default: hari ini, is_spend=1, trans_transfer_bank_id IS NULL
+     */
+    public function getKasHarianPaginate(array $options)
+    {
+        $limit = $options['limit'] ?? 10;
+        $sortColumn = $options['sort_column'] ?? 'date_transaction';
+        $sortOrder = $options['sort_order'] ?? 'DESC';
+
+        $query = $this->buildKasHarianQuery($options);
+
+        // Hitung total sebelum paginate
+        $totalSpend = (clone $query)->sum('nominal_spend');
+        $totalReceive = (clone $query)->sum('nominal_receive');
+
+        $paginated = $query
+            ->orderBy($sortColumn, $sortOrder)
+            ->paginate($limit, ['*'], 'page', $options['page'] ?? 1);
+
+        return [
+            'data' => $paginated,
+            'total_spend' => $totalSpend,
+            'total_receive' => $totalReceive,
+        ];
+    }
+
+    /**
+     * Search kas harian berdasarkan keyword di kolom tertentu
+     * Default: hari ini, is_spend=1, trans_transfer_bank_id IS NULL
+     */
+    public function searchKasHarian(array $options)
+    {
+        $limit = $options['limit'] ?? 10;
+        $keyword = $options['keyword'] ?? '';
+        $kolomName = $options['kolom_name'] ?? 'reference_detail';
+
+        // Sanitasi nama kolom — hindari SQL injection
+        $allowedColumns = [
+            'reference_detail',
+            'account_transaction',
+            'date_transaction',
+            'nominal_spend',
+            'nominal_receive',
+        ];
+        if (!in_array($kolomName, $allowedColumns)) {
+            $kolomName = 'reference_detail';
+        }
+
+        $query = $this->buildKasHarianQuery($options);
+
+        $query->whereRaw(
+            "LOWER($kolomName) LIKE ?",
+            ['%' . strtolower($keyword) . '%']
+        );
+
+        // Hitung total sebelum paginate
+        $totalSpend = (clone $query)->sum('nominal_spend');
+        $totalReceive = (clone $query)->sum('nominal_receive');
+
+        $paginated = $query->paginate(
+            $limit,
+            ['*'],
+            'page',
+            $options['page'] ?? 1
+        );
+
+        return [
+            'data' => $paginated,
+            'total_spend' => $totalSpend,
+            'total_receive' => $totalReceive,
+        ];
     }
 
     // =====================================================================

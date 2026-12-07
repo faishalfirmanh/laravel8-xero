@@ -57,19 +57,52 @@ class BankXeroController extends Controller
             'keyword' => 'nullable|string',
             'kolom_name' => 'required|string',
             'limit' => 'required|integer',
-
+            'ids' => 'nullable|array',
         ]);
-
 
         if ($validator->fails()) {
             return $this->error($validator->errors(), 404);
         }
-        //dd($request->menu);
-        $where = [];// $request->type == 'ALL' || $request->type == null ? [] : ['account_type' => $request->type];
+
+        $where = [];
+        $ids = $request->ids ?? []; // ← ambil ids, default kosong
+
+        // Jika ids dikirim → query langsung pakai model, bypass repo
+        // Ini TIDAK mempengaruhi caller lain yang tidak kirim ids
+        if (!empty($ids)) {
+            $query = $this->repo->getModel()
+                ->whereIn('id', $ids);
+
+            if ($request->keyword != null) {
+                $query->whereRaw(
+                    'LOWER(name) LIKE ?',
+                    ['%' . strtolower($request->keyword) . '%']
+                );
+            }
+
+            $data = $query->orderBy('name', 'ASC')
+                ->paginate($request->limit, ['*'], 'page', $request->page);
+
+            return $this->autoResponse($data);
+        }
+
+        // ── Flow normal — tidak ada perubahan sama sekali ────────────
         if ($request->keyword != null) {
-            $data = $this->repo->searchData($where, $request->limit, $request->page, 'name', strtoupper($request->keyword));
+            $data = $this->repo->searchData(
+                $where,
+                $request->limit,
+                $request->page,
+                'name',
+                strtoupper($request->keyword)
+            );
         } else {
-            $data = $this->repo->getAllDataWithDefault($where, $request->limit, $request->page, 'name', 'ASC');//getDataPaginate("name",10,$request->keyword);
+            $data = $this->repo->getAllDataWithDefault(
+                $where,
+                $request->limit,
+                $request->page,
+                'name',
+                'ASC'
+            );
         }
 
         return $this->autoResponse($data);
