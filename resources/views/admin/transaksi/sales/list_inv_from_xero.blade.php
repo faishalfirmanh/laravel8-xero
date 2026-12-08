@@ -431,24 +431,39 @@
 
 /* untuk form payment */
 /* ── PAYMENT FORM SECTION ── */
+/* ── PAYMENT FORM SECTION — posisi di ATAS form invoice ── */
 .payment-form-section {
     display: none;
-    border-top: 2px solid #1ab394;
+    border: 1px solid #1ab394;
+    border-radius: 6px;
     background: #f4fdf9;
+    margin-bottom: 18px;        /* jarak ke form invoice di bawahnya */
+    box-shadow: 0 2px 8px rgba(26,179,148,0.10);
 }
 .payment-form-section .payment-form-inner {
-    padding: 14px 26px 18px;
+    padding: 14px 20px 16px;
 }
 .payment-form-section .payment-form-title {
-    display: flex; align-items: center; gap: 7px;
-    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #d0f0e8;
 }
 .payment-form-section .payment-form-title span {
-    font-size: 12px; font-weight: 600; color: #1c3a5e;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1c3a5e;
 }
 .payment-form-section .payment-form-title .btn-close-payment {
-    margin-left: auto; background: transparent; border: none;
-    color: #aaa; cursor: pointer; font-size: 18px; line-height: 1;
+    margin-left: auto;
+    background: transparent;
+    border: none;
+    color: #aaa;
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
     padding: 0 2px;
 }
 .payment-form-section .payment-form-title .btn-close-payment:hover { color: #e74c3c; }
@@ -1076,6 +1091,126 @@
                 @csrf
                 <div class="modal-body" style="padding: 20px 26px;">
 
+                    <div class="payment-form-section" id="paymentFormSection">
+                        <div class="payment-form-inner">
+                            {{-- Title bar --}}
+                            <div class="payment-form-title">
+                                <i class="ti ti-credit-card" style="font-size:15px; color:#1ab394;"></i>
+                                <span id="payAddFormTitle">Add Payment</span>
+                                <button type="button" class="btn-close-payment" id="btnClosePayment" title="Tutup">&times;</button>
+                            </div>
+                            {{-- Riwayat pembayaran invoice ini --}}
+                            <div class="table-responsive mb-3">
+                                <table class="table table-bordered table-sm text-center bg-white mb-0"
+                                    id="tablePaymentListAdd" style="font-size:12px;">
+                                    <thead class="thead-dark">
+                                        <tr>
+                                            <th width="5%">No</th>
+                                            <th>Tanggal</th>
+                                            <th>Nama Bank</th>
+                                            <th>Keterangan / Ref</th>
+                                            <th>Info paket</th>
+                                            <th>Nominal</th>
+                                            <th class="text-center" style="width:130px; min-width:130px;">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="payment_list_body_add">
+                                        <tr><td colspan="7" class="text-muted">Belum ada data pembayaran</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <input type="hidden" id="row_payment_id_add" value="">
+
+                            {{-- ── APPLY CREDIT: pilihan metode (tidak berubah) ── --}}
+                            <div class="form-group" id="paymentMethodWrapAdd" style="display:none; padding:0 4px;">
+                                <label class="small font-weight-bold d-block">Metode Pembayaran</label>
+                                <div class="btn-group btn-group-toggle" data-toggle="buttons">
+                                    <label class="btn btn-outline-primary btn-sm active">
+                                        <input type="radio" name="payment_method_add" id="method_bank_add" value="bank" checked> Bank Transfer
+                                    </label>
+                                    <label class="btn btn-outline-success btn-sm">
+                                        <input type="radio" name="payment_method_add" id="method_credit_add" value="credit"> Apply Credit (Overpayment)
+                                    </label>
+                                </div>
+                            </div>
+
+                            {{-- ── BANK TRANSFER: multi row ── --}}
+                            <div id="wrap_bank_select_add">
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-bordered mb-1 bg-white" id="addPaymentRowsTable" style="font-size:12px;">
+                                        <thead class="thead-dark">
+                                            <tr>
+                                                <th style="min-width:130px; width:150px;">Tanggal Bayar</th>
+                                                <th style="min-width:220px;">Bank</th>
+                                                <th style="min-width:130px; width:150px;">Nominal</th>
+                                                <th style="min-width:240px;">Paket (opsional)</th>
+                                                <th style="min-width:120px;">Catatan / Ref</th>
+                                                <th style="width:36px;"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="addPaymentRowsBody"></tbody>
+                                    </table>
+                                </div>
+                                <button type="button" class="btn btn-outline-secondary btn-sm mt-1" id="btnAddPayRowAdd">
+                                    <i class="ti ti-plus" style="font-size:12px;"></i> Add Row
+                                </button>
+                            </div>
+
+                            {{-- ── APPLY CREDIT: satu baris ── --}}
+                            <div id="wrap_overpay_select_add" style="display:none;">
+                                <div class="payment-fields-grid" id="form_input_multi_payment">
+
+                                    <div class="xero-field">
+                                        <label>Date Paid <span class="text-danger">*</span></label>
+                                        <div class="input-icon-wrap">
+                                            <i class="ti ti-calendar"></i>
+                                            <input type="date" class="form-control" name="date_transaction" id="date_paid">
+                                        </div>
+                                    </div>
+
+                                    <div class="xero-field">
+                                        <label>Pilih Overpayment <span class="text-danger">*</span></label>
+                                        <select class="form-control select2-overpay-credit-add"
+                                                name="overpay_id" id="overpay_id_add" style="width:100%;">
+                                            <option value="">-- Pilih Overpayment --</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="xero-field">
+                                        <label>Amount Paid <span class="text-danger">*</span></label>
+                                        <div class="input-icon-wrap">
+                                            <i class="ti ti-cash"></i>
+                                            <input type="number" class="form-control" name="nominal_receive"
+                                                id="amount_paid" min="0" step="0.01" placeholder="0.00">
+                                        </div>
+                                    </div>
+
+                                    <div class="xero-field">
+                                        <label>Reference</label>
+                                        <div class="input-icon-wrap">
+                                            <i class="ti ti-bookmark"></i>
+                                            <input type="text" class="form-control" name="reference_detail"
+                                                id="payment_reference" placeholder="Optional">
+                                        </div>
+                                    </div>
+
+                                </div>
+                            </div>
+
+                            {{-- Actions --}}
+                            <div class="payment-form-footer">
+                                <button type="button" class="btn-payment-cancel" id="btnCancelEditAdd" style="display:none;">
+                                    Batal Edit
+                                </button>
+                                <button type="button" class="btn-payment-cancel" id="btnCancelPayment">Tutup</button>
+                                <button type="button" class="btn-payment-save" id="btnSavePayment">
+                                    <i class="ti ti-check" style="font-size:12px;"></i> Save Payment
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="invoice-title-row">
                         <h5 id="modalInvoiceTitle">New invoice</h5>
                         <span class="badge-draft" id="invoiceStatusBadge"></span>
@@ -1321,126 +1456,6 @@
                             <!-- di-render via JS -> renderHistoryLog() -->
                         </ul>
                     </div>
-
-                   <div class="payment-form-section" id="paymentFormSection">
-                    <div class="payment-form-inner">
-                        {{-- Title bar --}}
-                        <div class="payment-form-title">
-                            <i class="ti ti-credit-card" style="font-size:15px; color:#1ab394;"></i>
-                            <span id="payAddFormTitle">Add Payment</span>
-                            <button type="button" class="btn-close-payment" id="btnClosePayment" title="Tutup">&times;</button>
-                        </div>
-                        {{-- Riwayat pembayaran invoice ini --}}
-                        <div class="table-responsive mb-3">
-                            <table class="table table-bordered table-sm text-center bg-white mb-0"
-                                id="tablePaymentListAdd" style="font-size:12px;">
-                                <thead class="thead-dark">
-                                    <tr>
-                                        <th width="5%">No</th>
-                                        <th>Tanggal</th>
-                                        <th>Nama Bank</th>
-                                        <th>Keterangan / Ref</th>
-                                        <th>Info paket</th>
-                                        <th>Nominal</th>
-                                        <th class="text-center" style="width:130px; min-width:130px;">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="payment_list_body_add">
-                                    <tr><td colspan="7" class="text-muted">Belum ada data pembayaran</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <input type="hidden" id="row_payment_id_add" value="">
-
-                        {{-- ── APPLY CREDIT: pilihan metode (tidak berubah) ── --}}
-                        <div class="form-group" id="paymentMethodWrapAdd" style="display:none; padding:0 4px;">
-                            <label class="small font-weight-bold d-block">Metode Pembayaran</label>
-                            <div class="btn-group btn-group-toggle" data-toggle="buttons">
-                                <label class="btn btn-outline-primary btn-sm active">
-                                    <input type="radio" name="payment_method_add" id="method_bank_add" value="bank" checked> Bank Transfer
-                                </label>
-                                <label class="btn btn-outline-success btn-sm">
-                                    <input type="radio" name="payment_method_add" id="method_credit_add" value="credit"> Apply Credit (Overpayment)
-                                </label>
-                            </div>
-                        </div>
-
-                        {{-- ── BANK TRANSFER: multi row ── --}}
-                        <div id="wrap_bank_select_add">
-                            <div class="table-responsive">
-                                <table class="table table-sm table-bordered mb-1 bg-white" id="addPaymentRowsTable" style="font-size:12px;">
-                                    <thead class="thead-dark">
-                                        <tr>
-                                            <th style="min-width:130px; width:150px;">Tanggal Bayar</th>
-                                            <th style="min-width:220px;">Bank</th>
-                                            <th style="min-width:130px; width:150px;">Nominal</th>
-                                            <th style="min-width:240px;">Paket (opsional)</th>
-                                            <th style="min-width:120px;">Catatan / Ref</th>
-                                            <th style="width:36px;"></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="addPaymentRowsBody"></tbody>
-                                </table>
-                            </div>
-                            <button type="button" class="btn btn-outline-secondary btn-sm mt-1" id="btnAddPayRowAdd">
-                                <i class="ti ti-plus" style="font-size:12px;"></i> Add Row
-                            </button>
-                        </div>
-
-                        {{-- ── APPLY CREDIT: satu baris ── --}}
-                        <div id="wrap_overpay_select_add" style="display:none;">
-                            <div class="payment-fields-grid" id="form_input_multi_payment">
-
-                                <div class="xero-field">
-                                    <label>Date Paid <span class="text-danger">*</span></label>
-                                    <div class="input-icon-wrap">
-                                        <i class="ti ti-calendar"></i>
-                                        <input type="date" class="form-control" name="date_transaction" id="date_paid">
-                                    </div>
-                                </div>
-
-                                <div class="xero-field">
-                                    <label>Pilih Overpayment <span class="text-danger">*</span></label>
-                                    <select class="form-control select2-overpay-credit-add"
-                                            name="overpay_id" id="overpay_id_add" style="width:100%;">
-                                        <option value="">-- Pilih Overpayment --</option>
-                                    </select>
-                                </div>
-
-                                <div class="xero-field">
-                                    <label>Amount Paid <span class="text-danger">*</span></label>
-                                    <div class="input-icon-wrap">
-                                        <i class="ti ti-cash"></i>
-                                        <input type="number" class="form-control" name="nominal_receive"
-                                            id="amount_paid" min="0" step="0.01" placeholder="0.00">
-                                    </div>
-                                </div>
-
-                                <div class="xero-field">
-                                    <label>Reference</label>
-                                    <div class="input-icon-wrap">
-                                        <i class="ti ti-bookmark"></i>
-                                        <input type="text" class="form-control" name="reference_detail"
-                                            id="payment_reference" placeholder="Optional">
-                                    </div>
-                                </div>
-
-                            </div>
-                        </div>
-
-                        {{-- Actions --}}
-                        <div class="payment-form-footer">
-                            <button type="button" class="btn-payment-cancel" id="btnCancelEditAdd" style="display:none;">
-                                Batal Edit
-                            </button>
-                            <button type="button" class="btn-payment-cancel" id="btnCancelPayment">Tutup</button>
-                            <button type="button" class="btn-payment-save" id="btnSavePayment">
-                                <i class="ti ti-check" style="font-size:12px;"></i> Save Payment
-                            </button>
-                        </div>
-                    </div>
-                </div>
 
                 </div>{{-- /.modal-body --}}
 
@@ -1793,26 +1808,6 @@
             </div>
         </form>
 
-        <h6 class="font-weight-bold mb-3"><i class="fa fa-history mr-1"></i> Riwayat Pembayaran</h6>
-        <div class="table-responsive mb-4">
-            <table class="table table-bordered table-striped table-sm text-center" id="tablePaymentList">
-                <thead class="thead-dark">
-                    <tr>
-                        <th width="5%">No</th>
-                        <th>Tanggal</th>
-                        <th>Nama Bank</th>
-                        <th>Keterangan / Ref</th>
-                        <th>Info paket</th>
-                        <th>Nominal</th>
-                        <th width="12%" class="text-center">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody id="payment_list_body">
-                    <tr><td colspan="5" class="text-muted">Belum ada data pembayaran</td></tr>
-                </tbody>
-            </table>
-        </div>
-
         <div class="card bg-light d-print-none">
             <div class="card-body">
 
@@ -1975,6 +1970,25 @@
                 </div>
 
             </div>
+        </div>
+        <h6 class="font-weight-bold mb-3"><i class="fa fa-history mr-1"></i> Riwayat Pembayaran</h6>
+        <div class="table-responsive mb-4">
+            <table class="table table-bordered table-striped table-sm text-center" id="tablePaymentList">
+                <thead class="thead-dark">
+                    <tr>
+                        <th width="5%">No</th>
+                        <th>Tanggal</th>
+                        <th>Nama Bank</th>
+                        <th>Keterangan / Ref</th>
+                        <th>Info paket</th>
+                        <th>Nominal</th>
+                        <th width="12%" class="text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="payment_list_body">
+                    <tr><td colspan="5" class="text-muted">Belum ada data pembayaran</td></tr>
+                </tbody>
+            </table>
         </div>
         {{-- ── FEE OVERPAY (hanya tampil jika ada get_over_pay) ── --}}
            {{-- ── FEE OVERPAY ── --}}
@@ -3809,12 +3823,45 @@ function setRowSelect2Value($row, selector, id, text) {
     });
 
 
-    $("#btn_add_payment_inv").on("click",function(){
+    $("#btn_add_payment_inv").on("click", function () {
+        const invoiceId = $('#idHotelInput').val();
+
+        // ── Guard: invoice belum disimpan ──────────────────────
+        if (!invoiceId || invoiceId == '' || invoiceId == '0') {
+            Swal.fire({
+                icon             : 'warning',
+                title            : 'Invoice belum dibuat',
+                text             : 'Simpan invoice terlebih dahulu sebelum menambah pembayaran.',
+                toast            : true,
+                position         : 'top-end',
+                timer            : 3500,
+                timerProgressBar : true,
+                showConfirmButton: false,
+            });
+            return; // stop — jangan tampilkan form payment
+        }
+
+        // ── Tampilkan form payment di atas ─────────────────────
         const $sec      = $('#paymentFormSection');
         const wasHidden = !$sec.is(':visible');
-        $sec.slideDown(200);
-         if (wasHidden) resetPayFormAdd();
-    })
+
+        if (wasHidden) {
+            resetPayFormAdd();
+            // Scroll ke payment section setelah slideDown selesai
+            $sec.slideDown(250, function () {
+                const modalBody = $('#modalCreateHotel .modal-body')[0];
+                if (modalBody) {
+                    modalBody.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            });
+        } else {
+            // Sudah tampil → scroll ke atas saja
+            const modalBody = $('#modalCreateHotel .modal-body')[0];
+            if (modalBody) {
+                modalBody.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        }
+    });
 
 
     $(document).on('click', '#btnClosePayment, #btnCancelPayment', function () {
