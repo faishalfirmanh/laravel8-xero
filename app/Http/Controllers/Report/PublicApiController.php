@@ -1127,39 +1127,21 @@ class PublicApiController extends Controller
         $hppLikes = array_map([$this, 'wildcardToLike'], array_values(array_filter($hppMap, 'is_string')));
         $byIssue = $dateType === 'issue_date';
 
-        $query = DB::table('transaction_all_coas as t')
-            ->join('coas as c', 'c.id', '=', 't.uuid_coa')
-            ->where(function ($w) use ($coaId, $hppIds, $hppLikes, $byIssue, $start, $endExclusive) {
-                $w->where(function ($r) use ($coaId, $byIssue, $start, $endExclusive) {
-                    $r->where('c.id', $coaId)->where('c.account_type', 'REVENUE');
-                    if ($byIssue) {
-                        $r->whereIn('t.uuid_detail', $this->invoiceDetailIdsByIssueDate($start, $endExclusive));
-                    }
-                })->orWhere(function ($h) use ($hppIds, $hppLikes, $byIssue, $start, $endExclusive) {
-                    // HPP bisa terklasifikasi Cost of Sales atau Expense, dua-duanya pengurang
-                    $h->whereIn('c.account_type', ['DIRECTCOSTS', 'EXPENSE'])
-                        ->where(function ($n) use ($hppIds, $hppLikes) {
-                        if ($hppIds) {
-                            $n->orWhereIn('c.id', $hppIds);
-                        }
-                        foreach ($hppLikes as $like) {
-                            $n->orWhereRaw('LOWER(c.name) LIKE ?', [$like]);
-                        }
-                    });
-                    if ($byIssue) {
-                        $h->where('t.date_transaction', '>=', $start->toDateTimeString())
-                            ->where('t.date_transaction', '<', $endExclusive->toDateTimeString());
-                    }
-                });
-            });
+        $startStr = $start->toDateTimeString();
+        $endStr = $endExclusive->toDateTimeString();
 
-        // Mode payment: semua baris dibatasi date_transaction
-        if (!$byIssue) {
-            $query->where('t.date_transaction', '>=', $start->toDateTimeString())
-                ->where('t.date_transaction', '<', $endExclusive->toDateTimeString());
-        }
+        $hppFilter = function ($n) use ($hppIds, $hppLikes) {
+            if ($hppIds) {
+                $n->orWhereIn('c.id', $hppIds);
+            }
+            foreach ($hppLikes as $like) {
+                $n->orWhereRaw('LOWER(c.name) LIKE ?', [$like]);
+            }
+        };
 
-        return $query->selectRaw("
+        // SELECT + GROUP BY yang sama untuk semua query
+        $applySelect = function ($q) {
+            return $q->selectRaw("
                 c.id           as coa_id,
                 c.name         as coa_name,
                 c.account_type as account_type,
@@ -1172,9 +1154,47 @@ class PublicApiController extends Controller
                     END
                 ) as total
             ")
-            ->groupBy('c.id', 'c.name', 'c.account_type', DB::raw('DATE(t.date_transaction)'))
-            ->get()
-            ->all();
+                ->groupBy('c.id', 'c.name', 'c.account_type', DB::raw('DATE(t.date_transaction)'));
+        };
+
+        if ($byIssue) {
+            // Cabang A: revenue COA ini, dibatasi invoice berdasarkan issue_date
+            $revenue = DB::table('transaction_all_coas as t')
+                ->join('coas as c', 'c.id', '=', 't.uuid_coa')
+                ->where('c.id', $coaId)
+                ->where('c.account_type', 'REVENUE')
+                ->whereIn('t.uuid_detail', $this->invoiceDetailIdsByIssueDate($start, $endExclusive));
+            $applySelect($revenue);
+
+            // Cabang B: HPP, dibatasi date_transaction
+            // (HPP bisa terklasifikasi Cost of Sales atau Expense, dua-duanya pengurang)
+            $hpp = DB::table('transaction_all_coas as t')
+                ->join('coas as c', 'c.id', '=', 't.uuid_coa')
+                ->whereIn('c.account_type', ['DIRECTCOSTS', 'EXPENSE'])
+                ->where($hppFilter)
+                ->where('t.date_transaction', '>=', $startStr)
+                ->where('t.date_transaction', '<', $endStr);
+            $applySelect($hpp);
+
+            // Tidak ada tumpang tindih: cabang A bertipe REVENUE, cabang B DIRECTCOSTS/EXPENSE
+            return $revenue->unionAll($hpp)->get()->all();
+        }
+
+        // Mode payment: tetap satu query seperti sebelumnya
+        $query = DB::table('transaction_all_coas as t')
+            ->join('coas as c', 'c.id', '=', 't.uuid_coa')
+            ->where(function ($w) use ($coaId, $hppFilter) {
+                $w->where(function ($r) use ($coaId) {
+                    $r->where('c.id', $coaId)->where('c.account_type', 'REVENUE');
+                })->orWhere(function ($h) use ($hppFilter) {
+                    $h->whereIn('c.account_type', ['DIRECTCOSTS', 'EXPENSE'])
+                        ->where($hppFilter);
+                });
+            })
+            ->where('t.date_transaction', '>=', $startStr)
+            ->where('t.date_transaction', '<', $endStr);
+
+        return $applySelect($query)->get()->all();
     }
 
     private function paketWhereSql(string $t = 't'): string
