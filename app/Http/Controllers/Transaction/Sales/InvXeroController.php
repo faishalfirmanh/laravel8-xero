@@ -530,6 +530,7 @@ class InvXeroController extends Controller
             'divisi_travel_tracking_uuid' => 'nullable|array',
             'id_detail' => 'nullable|array',
             'sort_order' => 'nullable|array',
+            'id_agen_xero' => 'nullable|exists:data_jamaah_xeros,id',
             //'travel_id' => 'nullable|integer|exists:travel_names,id'
         ]);
 

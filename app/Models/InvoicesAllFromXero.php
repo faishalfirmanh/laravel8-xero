@@ -51,13 +51,15 @@ class InvoicesAllFromXero extends Model
         'va_number',
         'created_by_name',
         'branding_theme_id',
-        'xero_hash'
+        'xero_hash',
+        'id_agen_xero'//diisi saaat invoice ada nama agennya
     ];
 
     protected $appends = [
         'name_created_user',
         'title',
-        'jabatan_name'
+        'jabatan_name',
+        'name_agen'
     ];
 
     public function brandingTheme()
@@ -67,6 +69,16 @@ class InvoicesAllFromXero extends Model
     public function getNameCreatedUserAttribute()
     {
         return $this->getCreated->name ?? '';
+    }
+
+    public function getNameAgenAttribute()
+    {
+        return $this->getAgen->full_name ?? '-';
+    }
+
+    public function getAgen()
+    {
+        return $this->hasOne(DataJamaahXero::class, 'id', 'id_agen_xero');
     }
 
     public function getTitleAttribute()

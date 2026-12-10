@@ -1264,7 +1264,7 @@
 
                         {{-- Due Date --}}
                         <div class="xero-field" style="min-width:0;">
-                            <label>Due date</label>
+                            <label>Due date <span class="text-danger">*</span></label>
                             <div class="input-icon-wrap">
                                 <i class="ti ti-calendar"></i>
                                 <input
@@ -1277,7 +1277,7 @@
 
                         {{-- Invoice Number --}}
                         <div class="xero-field" style="min-width:0; grid-column:1;">
-                            <label>Invoice number</label>
+                            <label>Invoice number <span class="text-danger">*</span></label>
                             <div class="input-icon-wrap">
                                 <i class="ti ti-hash"></i>
                                 <input
@@ -1289,13 +1289,25 @@
                                     style="background:#f9f9f9;">
                             </div>
                         </div>
+                        <div class="xero-field">
+                            <label>Nama Agen <span class="text-danger">(isi bila ada nama agen, kusus kantor)</span></label>
+                            <div class="input-icon-wrap">
+                                <i class="ti ti-hash"></i>
+                                <select
+                                    class="form-control select2-agen"
+                                    name="id_agen_xero"
+                                    style="width: 100%;"
+                                    id="id_agen_xero">
+                                </select>
+                            </div>
+                        </div>
 
                     </div>
 
                     {{-- ── BARIS 2: Reference | Currency | Amounts are ── --}}
                     <div class="xero-row-2">
                         <div class="xero-field">
-                            <label>Reference</label>
+                            <label>Reference <span class="text-danger">*</span></label>
                             <div class="input-icon-wrap">
                                 <i class="ti ti-bookmark"></i>
                                 <input type="text" class="form-control"
@@ -3643,6 +3655,11 @@ function setRowSelect2Value($row, selector, id, text) {
                 setSelect2Value('#id_jamaah_alhid', d.id_jamaah_alhid, contactText);
             }
 
+            if(d.id_agen_xero) {
+                const agenText = d.name_agen || ('Agen #' + d.id_agen_xero);
+                setSelect2Value('#id_agen_xero', d.id_agen_xero, agenText);
+            }
+
             $("#summaryTotalPayment").text(d.code_curr == 'IDR' ?  formatNumber(d.invoice_amount) : '–');
             $("#summaryRemainder").text(d.code_curr == 'IDR' ?  formatNumber(d.less_nominal) : '–');
             // ── 3. Detail rows ───────────────────────────────
@@ -3740,7 +3757,8 @@ function setRowSelect2Value($row, selector, id, text) {
         $('#actionTypeValue').val('');
 
         // ── Select2 (native reset() TIDAK me-refresh tampilan Select2, harus trigger manual) ──
-        $('#contact_id').val(null).trigger('change');
+        $('#contact_id').val(null).trigger('change');//
+        $('#id_agen_xero').val(null).trigger('change');
         $('#account_bank').val(null).trigger('change');
 
         // ── APPLY CREDIT: reset radio & select overpay inline ──
@@ -4823,6 +4841,46 @@ function initContactSelect2() { //limti min search
     });
 }
 
+function initAgenSelect2() { //limti min search
+     if ($('#id_agen_xero').hasClass('select2-hidden-accessible')) {
+        $('#id_agen_xero').select2('destroy');
+    }
+
+    $('#id_agen_xero').select2({
+        theme: 'bootstrap4',
+        dropdownParent: $('#modalCreateHotel'),
+        placeholder: 'Pilih Agent',
+        allowClear: true,
+        cache          : false, 
+        minimumInputLength: 4,
+        language: {
+            inputTooShort : () => 'Ketik minimal 4 huruf untuk mencari contact...',
+            searching     : () => 'Mencari...',
+            noResults     : () => 'Contact tidak ditemukan',
+            loadingMore   : () => 'Memuat lebih banyak...',
+        },
+
+        ajax: {
+            url: '{{ route("list-contact-select2") }}',
+            dataType: 'json',
+            delay: 450,
+            data: function(params) {
+                    return { page: params.page || 1, keyword: params.term || '', limit: 5 };
+            },
+            processResults: function(response, params) {
+                params.page = params.page || 1;
+                return {
+                    results: $.map(response.data.data, function(item) {
+                        return { id: item.id, text: item.full_name, phone: item.phone_number || '-' };
+                    }),
+                    pagination: { more: response.data.next_page_url !== null }
+                };
+            },
+            cache: false
+        }
+    });
+}
+
 // ── Tambah baris ──────────────────────────────────────────
 $('#btn-add-row').on('click', function () {
     const $row = $(buildRow());
@@ -5014,6 +5072,7 @@ $(function () {
    initContactSelect2();
    // initContactAlhidSelect2(); //ini untuk jamaah alhidayah
     addFirstRow();
+    initAgenSelect2()
     syncCurrencyLabels();
      initLineSortable();
 
@@ -5250,6 +5309,7 @@ function setRowRequiredState($row, isRequired) {
                 id_detail: getVals('input[name="id_detail[]"]'),
                 sort_order: getVals('input[name="sort_order[]"]'),
                 branding_theme_id : $("#branding_theme_id").val(),
+                id_agen_xero :$("#id_agen_xero").val()
             };
 
             if (contactId) {

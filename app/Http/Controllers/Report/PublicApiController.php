@@ -493,7 +493,10 @@ class PublicApiController extends Controller
         $keywordSql = '';
         if ($request->filled('keyword')) {
             $like = '%' . addcslashes((string) $request->input('keyword'), '\\%_') . '%';
-            $keywordSql = 'AND (x.invoice_number COLLATE utf8mb4_unicode_ci LIKE ? OR x.contact_name COLLATE utf8mb4_unicode_ci LIKE ?)';
+            $keywordSql = 'AND (x.invoice_number COLLATE utf8mb4_unicode_ci LIKE ?
+                 OR x.contact_name COLLATE utf8mb4_unicode_ci LIKE ?
+                 OR x.nama_paket COLLATE utf8mb4_unicode_ci LIKE ?)';
+            $bindings[] = $like;
             $bindings[] = $like;
             $bindings[] = $like;
         }
@@ -504,13 +507,19 @@ class PublicApiController extends Controller
                 t.id_parent_invoice                       AS invoice_id,
                 SUM(COALESCE(t.total_base_receive, 0))    AS cash_paid_base,
                 COUNT(*)                                  AS cash_payment_count,
-                MAX(t.date_transaction)                   AS last_cash_date
+                MAX(t.date_transaction)                   AS last_cash_date,
+                GROUP_CONCAT(
+                    DISTINCT COALESCE(NULLIF(TRIM(ip.nama_paket), ''), 'no set')
+                    ORDER BY COALESCE(NULLIF(TRIM(ip.nama_paket), ''), 'no set')
+                    SEPARATOR ', '
+                ) AS nama_paket
             FROM transaction_nominal_bank_accounts t
             JOIN invoices_all_from_xeros i ON i.id = t.id_parent_invoice
+            LEFT JOIN items_paket_all_from_xeros ip ON ip.id = t.item_id_for_payment
             WHERE t.uuid_bank = ?
-              AND t.trans_transfer_bank_id IS NULL
-              AND t.id_fee_overpay IS NULL
-              {$cashFilter}
+            AND t.trans_transfer_bank_id IS NULL
+            AND t.id_fee_overpay IS NULL
+            {$cashFilter}
             GROUP BY t.id_parent_invoice
         )";
 
@@ -519,6 +528,7 @@ class PublicApiController extends Controller
             i.id AS invoice_id,
             i.invoice_number,
             COALESCE(j.full_name, i.contact_name) AS contact_name,
+            COALESCE(jx.full_name) AS nama_agen,
             i.issue_date,
             i.due_date,
             i.invoice_total,
@@ -527,6 +537,7 @@ class PublicApiController extends Controller
             c.cash_paid_base,
             c.cash_payment_count,
             c.last_cash_date,
+            c.nama_paket,     
             COALESCE(p.paid_total, 0) AS paid_total,
             GREATEST(i.invoice_total - COALESCE(p.paid_total, 0), 0) AS sisa,
             GREATEST(i.invoice_total - COALESCE(p.paid_total, 0), 0) * COALESCE(NULLIF(i.nominal_currency, 0), 1) AS sisa_base,
@@ -535,6 +546,7 @@ class PublicApiController extends Controller
         FROM invoices_all_from_xeros i
         JOIN cash_inv c ON c.invoice_id = i.id
         LEFT JOIN data_jamaah_xeros j ON j.id = i.contact_id
+        LEFT JOIN data_jamaah_xeros jx ON jx.id = i.id_agen_xero 
         LEFT JOIN (
             SELECT
                 id_parent_invoice,
