@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\GlobalService;
 use DB;
 use Illuminate\Http\Request;
+use Log;
 use Str;
 use Validator;
 use App\Models\DataJamaah;
@@ -106,6 +107,21 @@ class DataApiJamaahController extends Controller//from xero when create transact
             return $this->error($validator->errors(), 400);
         }
         $data = $validator->validated();
+
+
+        $cekNikJamaahhXero = $this->repo->whereData(['nik' => $data['nik']])->first();
+        if ($cekNikJamaahhXero == NULL) {
+            Log::info('create jamaah xero from cs');
+            $jamaah_xero = [];
+            $jamaah_xero['uuid_contact'] = $this->global_service->generateUniqueString();
+            $jamaah_xero['full_name'] = $data['full_name'];
+            $jamaah_xero['phone_number'] = $data['phone_number'];
+            $jamaah_xero['detail_address'] = $data['detail_address'];
+            $jamaah_xero['nik'] = $data['nik'];
+            $this->repo->CreateOrUpdate($jamaah_xero);
+        }
+
+
 
         DB::connection('mysql_2')->beginTransaction();
 

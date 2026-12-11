@@ -373,6 +373,12 @@
                                 placeholder="Masukkan fasilitas tambahan..."
                             ></textarea>
                         </div>
+                         <div class="form-group col-md-4">
+                            <label for="va_number" class="small font-weight-bold">
+                               No Va
+                            </label>
+                             <input type="number" class="form-control" id="va_number" name="va_number">
+                        </div>
                     </div>
                     <hr>
                     <div class="d-flex justify-content-between align-items-center mb-2">
@@ -748,6 +754,27 @@ const BULAN_ID = ['januari', 'februari', 'maret', 'april', 'mei', 'juni',
 let namaPaketManual = false;
 
 
+// Pilih option sesuai nilai: cocokkan tanpa beda huruf/spasi.
+// Kalau tidak ada di daftar, option ditambahkan supaya data lama tetap tampil.
+function setSelectValue($sel, value) {
+    const v = String(value ?? '').trim();
+    if (v === '') { $sel.val(''); return; }
+
+    let hit = null;
+    $sel.find('option').each(function () {
+        if (String(this.value).trim().toLowerCase() === v.toLowerCase()) {
+            hit = this.value;
+            return false;
+        }
+    });
+
+    if (hit === null) {
+        $sel.append(`<option value="${esc(v)}">${esc(v)}</option>`);
+        hit = v;
+    }
+    $sel.val(hit);
+}
+
 // ── Hitung otomatis available_slot = max_slot - filled_slot ──
 function hitungSlot() {
     const $f      = $('#formPaket');
@@ -892,7 +919,6 @@ function renderRows(rows) {
 
     let html = '';
     rows.forEach((p, i) => {
-        console.log('[p]',p)
         let cek_status_paket = p.is_internal ? 'agen' : 'umum'
         let cek_status_posting = p.is_posting ? 'posting' : 'draf';
         let cek_selisih = p.selisih > 0 ? 'text-danger' : '';
@@ -1000,10 +1026,13 @@ function fillForm(p) {
         'max_slot',
         'available_slot',
         'filled_slot',
-        'fasilitas_tambahan'
+        'fasilitas_tambahan',
+        'va_number'
     ].forEach(function (k) {
         $('#formPaket [name="' + k + '"]').val(p[k] ?? '');
     });
+    
+    setSelectValue($('#tipe'), p.tipe);
 
     // Status Jual: pilih sesuai data API
     $('#formPaket input[name="is_posting"]')
@@ -1403,7 +1432,7 @@ function renderPaketJamaah(rows) {
     let html = '';
     rows.forEach((r, i) => {
        let jam_alhid = r.jamaah_alhid;
-       console.log('rr',r)
+     
       
         html += `
             <tr>
@@ -1512,22 +1541,24 @@ $('#formMasterJamaah').on('submit', async function (e) {
 
     const $btn = $('#btnSaveMasterJamaah').prop('disabled', true);
 
-    try {
-        const res = await ajaxRequest(jamaahRoutes.saveMasterAlhid, 'POST', payload, token());
-        const j = res.data.data;
+        ajaxRequest(jamaahRoutes.saveMasterAlhid, 'POST', payload, token())
+        .then(res => {
+            if (res.status == 200 || res.status == 201 || res.status === true) {
+                const j = res.data.data;
 
-        // Langsung pilih jamaah baru di select2
-        // const opt = new Option(`${j.full_name} (${j.nik})`, j.id, true, true);//xero
-        const opt = new Option(`${j.nama_jamaah} (${j.no_ktp})`, j.id, true, true);//alhid
-        $('#aj_jamaah').append(opt).trigger('change');
+                // Langsung pilih jamaah baru di select2
+                // const opt = new Option(`${j.full_name} (${j.nik})`, j.id, true, true);//xero
+                const opt = new Option(`${j.nama_jamaah} (${j.no_ktp})`, j.id, true, true);//alhid
+                $('#aj_jamaah').append(opt).trigger('change');
 
-        $('#modalMasterJamaah').modal('hide');
-        Swal.fire({ icon: 'success', title: 'Berhasil', text: res.data.message, timer: 1000, showConfirmButton: false });
-    } catch (err) {
-        cathError(err);
-    } finally {
-        $btn.prop('disabled', false);
-    }
+                $('#modalMasterJamaah').modal('hide');
+                Swal.fire({ icon: 'success', title: 'Berhasil', text: res.data.message, timer: 1000, showConfirmButton: false });
+            } else {
+                cathError(res);
+            }
+        })
+        .catch(err => cathError(err))
+        .finally(() => $btn.prop('disabled', false));
 });
 // ── Init ──
 

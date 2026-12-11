@@ -390,6 +390,39 @@
 }
 
 .select2-container--open { z-index: 9999; }
+/* ── Dropdown dengan checkbox (hanya Nama Paket tracking) ── */
+.s2-checklist .select2-results__option {
+    background: #fff !important;
+    color: #222 !important;
+}
+.s2-checklist .select2-results__option--highlighted {
+    background: #eef3fb !important;
+    color: #222 !important;
+}
+.s2-checklist .s2-row {
+    position: relative;
+    display: block;
+    min-height: 18px;
+    padding-left: 30px;
+}
+.s2-checklist .s2-row::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
+    box-sizing: border-box;
+    border: 1.5px solid #9aa4b2;
+    border-radius: 4px;
+    background: #fff;
+}
+.s2-checklist .s2-row.s2-on::before {
+    border-color: #1f6feb;
+    background: #1f6feb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+}
+/*custom select2 tracking*/
 
 .select2-dropdown {
     max-width: calc(100vw - 16px);
@@ -1040,11 +1073,18 @@ $(function () {
     // =========================================================
     // SELECT2 MULTIPLE — tracking filter (Divisi & Nama Paket tracking)
     // =========================================================
-    function initTrackingSelect($el, parentCategory, placeholderText) {
+    function initTrackingSelect($el, parentCategory, placeholderText, checklist) {
         $el.select2({
             theme          : 'bootstrap4',
             placeholder    : placeholderText || 'None',
             allowClear     : true,
+            closeOnSelect  : !checklist,
+            templateResult : checklist ? function (opt) {
+                if (opt.loading || opt.id === undefined) return opt.text;
+                var on = ($el.val() || []).map(String).indexOf(String(opt.id)) > -1;
+                return $('<span class="s2-row' + (on ? ' s2-on' : '') + '"></span>')
+                    .attr('data-id', opt.id).text(opt.text);
+            } : undefined,
             width          : '100%',
             dropdownParent : $('body'),
             ajax: {
@@ -1069,10 +1109,38 @@ $(function () {
             }
         });
 
+        if (checklist) {
+            var $dd = $el.data('select2').$dropdown;
+            $dd.addClass('s2-checklist');
+
+            // Sinkronkan kotak centang dengan nilai <select> yang sebenarnya
+            function syncChecks() {
+                var sel = {};
+                $.each($el.val() || [], function (i, v) { sel[String(v)] = true; });
+                $dd.find('.s2-row').each(function () {
+                    $(this).toggleClass('s2-on', !!sel[String($(this).attr('data-id'))]);
+                });
+            }
+            $el.on('select2:open select2:select select2:unselect change', function () {
+                setTimeout(syncChecks, 0);
+            });
+
+            // Pilihan hanya sah jika mouse ditekan di dalam daftar lalu dilepas
+            var downInside = false;
+            $dd.on('mousedown touchstart', '.select2-results__option', function () { downInside = true; });
+            $(document).on('mouseup touchend', function () { setTimeout(function () { downInside = false; }, 0); });
+
+            $el.on('select2:selecting select2:unselecting', function (e) {
+                var oe = e.params && e.params.args && e.params.args.originalEvent;
+                if (oe && /^(mouseup|touchend|mouseenter|mousemove|mouseover)$/.test(oe.type) && !downInside) {
+                    e.preventDefault();
+                }
+            });
+        }
         bindOverflowTrim($el);
     }
 
-    initTrackingSelect($('#tracking_paket_name'), 'nama paket', 'Semua paket');
+    initTrackingSelect($('#tracking_paket_name'), 'nama paket', 'Semua paket',true);
     initTrackingSelect($('#tracking_divisi'),     'divisi',     'Semua divisi');
 
     // =========================================================

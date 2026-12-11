@@ -3648,7 +3648,8 @@ function setRowSelect2Value($row, selector, id, text) {
             // ── 2. Contact — inject option ke Select2 ────────
             // Field: name="contact_id" id="contact_id"
             if (d.contact_id) {
-                const contactText = d.contact_name || ('Contact #' + d.contact_id);
+                console.log('detail',d)
+                const contactText = `${d.contact_name}-${d.get_jamaah.nik ?? '-'}` || ('Contact #' + d.contact_id);
                 setSelect2Value('#contact_id', d.contact_id, contactText);
             }else if(d.id_jamaah_alhid){
                  const contactText = d.contact_name || ('Contact #' + d.id_jamaah_alhid);
@@ -4831,7 +4832,7 @@ function initContactSelect2() { //limti min search
                 params.page = params.page || 1;
                 return {
                     results: $.map(response.data.data, function(item) {
-                        return { id: item.id, text: item.full_name, phone: item.phone_number || '-' };
+                        return { id: item.id, text: `${item.full_name}-${item.nik}`, phone: item.phone_number || '-' };
                     }),
                     pagination: { more: response.data.next_page_url !== null }
                 };
@@ -4871,7 +4872,7 @@ function initAgenSelect2() { //limti min search
                 params.page = params.page || 1;
                 return {
                     results: $.map(response.data.data, function(item) {
-                        return { id: item.id, text: item.full_name, phone: item.phone_number || '-' };
+                        return { id: item.id, text: `${item.full_name}-${item.nik}`, phone: item.phone_number || '-' };
                     }),
                     pagination: { more: response.data.next_page_url !== null }
                 };

@@ -37,6 +37,7 @@ class PaketUmroh extends Model
         'fasilitas_tambahan',
         'is_internal',// yang dikirim ke go halal go hanya yang status is_internal false & is_Posting true
         'is_posting',//
+        'va_number'
     ];
 
     protected $appends = [

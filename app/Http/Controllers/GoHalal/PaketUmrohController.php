@@ -231,6 +231,7 @@ class PaketUmrohController extends Controller
         try {
             $data = array_map('strtoupper', $this->payload($request));//$this->payload($request);
             $data['created_by'] = $request->user_login->id;
+            $data['va_number'] = $request->va_number;
             $data['maskapai'] = strtoupper($request->maskapai);
             $data['keberangkatan'] = strtoupper($request->keberangkatan);
             $data['landing'] = strtoupper($request->landing);
@@ -389,6 +390,7 @@ class PaketUmrohController extends Controller
         DB::beginTransaction();
         try {
             $data = $this->payload($request, $paket);
+            $data['va_number'] = $request->va_number;
             $data['maskapai'] = strtoupper($request->maskapai);
             $data['keberangkatan'] = strtoupper($request->keberangkatan);
             $data['landing'] = strtoupper($request->landing);
@@ -545,6 +547,7 @@ class PaketUmrohController extends Controller
             'hotels' => 'nullable|array',
             'hotels.*.idhotelmitra' => 'required|integer|exists:hotels,id',
             'hotels.*.night' => 'required|integer|min:1',
+            'va_number' => 'nullable|string'
         ];
     }
 
@@ -605,6 +608,7 @@ class PaketUmrohController extends Controller
                 'sales_AccountCode' => $cariCoa->code,
                 'purchase_AccountCode' => 'from cs',
                 'total_hari' => $data['jumlah_hari'],
+                'va_number' => $data['va_number'],
                 'jenis_item' => 1,
                 'price_sales' => $data['hrgquad'],
                 'account_id_salles' => $cariCoa->id,
