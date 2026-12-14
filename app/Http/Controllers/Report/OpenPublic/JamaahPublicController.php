@@ -72,7 +72,23 @@ class JamaahPublicController extends Controller
         ];
 
         $with_nya = ['hotels'];
-        $where = [['tgl_berangkat', '>=', Carbon::today()->toDateString()]];
+
+        // ── Filter tanggal berangkat (berlaku untuk dengan/tanpa keyword) ──────
+        $dateStart = $request->filled('date_start')
+            ? Carbon::parse($request->input('date_start'))->toDateString()
+            : null;
+        $dateEnd = $request->filled('date_end')
+            ? Carbon::parse($request->input('date_end'))->toDateString()
+            : null;
+
+        // Batas bawah: date_start kalau diisi, kalau tidak default hari ini
+        $where = [['tgl_berangkat', '>=', $dateStart ?: Carbon::today()->toDateString()]];
+
+        // Batas atas: hanya kalau date_end diisi
+        if ($dateEnd) {
+            $where[] = ['tgl_berangkat', '<=', $dateEnd];
+        }
+
         $hasKeyword = $keyword !== '';
         if ($hasKeyword) {
             $data = $this->repo_paket_umroh->searchMultiColumnV2(
@@ -81,19 +97,18 @@ class JamaahPublicController extends Controller
                 $page,
                 $keyword,
                 $searchColumns,
-                $request->input('date_start'),
-                $request->input('date_end'),
+                null,            // date_start sudah ada di $where
+                null,            // date_end sudah ada di $where
                 $with_nya,       // modelWith
-                'created_at',    // dateColumn
-                'tgl_berangkat',            // orderBy
-                'ASC'           // orderDir
+                'tgl_berangkat', // dateColumn
+                'tgl_berangkat', // orderBy
+                'ASC'            // orderDir
             );
         } else {
             $data = $this->repo_paket_umroh->getAllDataWithDefault($where, $limit, $page, 'tgl_berangkat', 'ASC', $with_nya);
         }
 
         return $this->autoResponse($data);
-
     }
 
     public function getJamaah(Request $request)
