@@ -398,6 +398,7 @@
               No Invoice: <span id="no_invoice_display" class="font-weight-bold text-primary">...</span>
           </span>
         </div>
+        <input type="hidden" id="uuid_inv_xero">
 
         <div class="row mb-4 text-center">
             <div class="col-md-4">
@@ -642,13 +643,60 @@
 
     function printInvoice() {
       let id_nya = $("#id_invoice_view_detail").val();
-        if(!id_nya) {
+      let id_inv_xero =  $("#uuid_inv_xero").val();
+        if(!id_nya) {f
             alert("ID Invoice tidak ditemukan");
             return;
         }
-        let url = "{{ route('invoice_hotel_print', ':id') }}";
-        url = url.replace(':id', id_nya);
+        let url = "{{ route('salles_invoice_print', ':id') }}";
+        url = url.replace(':id', id_inv_xero);
         window.open(url, '_blank');
+    }
+
+    // Ambil pesan error yang aman dari xhr, apapun bentuk responsenya
+    function extractAjaxErrorMessage(xhr) {
+        if (!xhr) return 'Terjadi kesalahan.';
+
+        // Tidak ada koneksi / server mati / CORS
+        if (xhr.status === 0) {
+            return 'Tidak dapat terhubung ke server. Periksa koneksi Anda.';
+        }
+
+        // responseJSON kosong (misal response HTML karena dd() / error 500) -> coba parse manual
+        let json = xhr.responseJSON;
+        if (!json && xhr.responseText) {
+            try { json = JSON.parse(xhr.responseText); } catch (e) { /* bukan JSON */ }
+        }
+
+        if (json) {
+            // Format standar Laravel: { message, errors: { field: [..] } }
+            if (json.errors && typeof json.errors === 'object') {
+                const first = Object.values(json.errors).flat()[0];
+                if (first) return first;
+            }
+
+            const msg = json.message;
+
+            // Format custom Anda: message berisi JSON string hasil validasi
+            if (typeof msg === 'string') {
+                try {
+                    const parsed = JSON.parse(msg);
+                    if (parsed && typeof parsed === 'object') {
+                        const first = Object.values(parsed).flat()[0];
+                        if (first) return first;
+                    }
+                } catch (e) { /* message string biasa */ }
+                return msg;
+            }
+
+            if (msg && typeof msg === 'object') {
+                const first = Object.values(msg).flat()[0];
+                if (first) return first;
+            }
+        }
+
+        // Fallback: response bukan JSON (HTML dd(), 500, 404, dll)
+        return `Server error (${xhr.status} ${xhr.statusText || ''}). Cek log server / response di tab Network.`;
     }
 
     // ===== Helper global: set nilai Select2 (ajax) dari data yang baru disimpan =====
@@ -1258,6 +1306,11 @@ $(document).ready(function() {
                     // SAR: tampilan lama
                     const isIdrView = String(data.type_currency || 'SAR').toUpperCase() === 'IDR';
                     const curPrefix = isIdrView ? 'Rp' : 'Sar';
+                  
+                    if(data.get_inv_xero){
+                        $("#uuid_inv_xero").val(data.get_inv_xero.invoice_uuid)
+                    }
+                    //$("#id_parent_inv_all").val()
 
                     document.getElementById('hotel_name').innerText = data.hotel_name;
                     document.getElementById('no_invoice').innerText = data.no_invoice_hotel;
@@ -1311,6 +1364,9 @@ $(document).ready(function() {
             .then(response => {
                 if (response.status == 200) {
                     let data = response.data.data;
+                    if(data.get_inv_xero){
+                        $("#id_parent_inv_all").val(data.get_inv_xero.id)
+                    }
 
                     if (!data) { Swal.fire('Error', 'Data tidak ditemukan', 'error'); return; }
 
@@ -1430,7 +1486,7 @@ $(document).ready(function() {
 
                 //cathError(xhr.responseJSON.message)
                 // let msg = (xhr.responseJSON && xhr.responseJSON.meta) ? xhr.responseJSON.meta.message : 'Error';
-                 Swal.fire('Gagal!', message, 'error');
+                 Swal.fire('Gagal!', extractAjaxErrorMessage(xhr), 'error');
             },
             complete: function() {
                 btn.html(originalText).prop('disabled', false);

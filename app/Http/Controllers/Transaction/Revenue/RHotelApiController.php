@@ -226,7 +226,7 @@ class RHotelApiController extends Controller
         if ($validator->fails()) {
             return $this->error($validator->errors());
         }
-        $data = $this->repo->WhereDataWith(['details'], ['id' => $request->id])->first();
+        $data = $this->repo->WhereDataWith(['details', 'getInvXero'], ['id' => $request->id])->first();
         return $this->autoResponse($data);
 
     }
@@ -434,7 +434,12 @@ class RHotelApiController extends Controller
         }
 
         // branding
-        $branding = BrandingThemes::find(BrandingThemes::defaultId()) ?: BrandingThemes::first();
+        $branding = BrandingThemes::find(3)
+            ?? BrandingThemes::find(BrandingThemes::defaultId());
+
+        if (!$branding) {
+            throw new Exception('Branding theme tidak ditemukan.');
+        }
         if (!$branding) {
             throw new \RuntimeException('Branding theme default tidak ditemukan.');
         }
