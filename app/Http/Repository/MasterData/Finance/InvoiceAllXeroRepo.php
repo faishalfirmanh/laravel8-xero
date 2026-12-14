@@ -39,6 +39,39 @@ class InvoiceAllXeroRepo extends BaseRepository
             'list_3days' => $inv3Days,
         ];
     }
+
+    public function sumUnpaidSummary(string $start, string $end, array $paketIds = [], string $dateColumn = 'issue_date'): array
+    {
+        $columnMap = [
+            'tgl_bayar' => 'issue_date',
+            'tgl_faktur' => 'issue_date',
+            'issue_date' => 'issue_date',
+        ];
+        $col = $columnMap[$dateColumn] ?? 'issue_date';
+
+        if (empty($paketIds)) {
+            return ['count' => 0, 'sisa' => 0.0];
+        }
+
+        $from = Carbon::parse($start)->startOfDay()->toDateTimeString();
+        $toExclusive = Carbon::parse($end)->addDay()->startOfDay()->toDateTimeString();
+
+        $row = DB::table('invoices_all_from_xeros AS inv')
+            ->where('inv.status', 'AUTHORISED')
+            ->where('inv.' . $col, '>=', $from)       // sebelumnya whereDate -> index tidak terpakai
+            ->where('inv.' . $col, '<', $toExclusive)
+            ->whereRaw('(inv.less_nominal * inv.nominal_currency) > 0')
+            ->whereExists(function ($sub) use ($paketIds) {
+                $sub->select(DB::raw(1))
+                    ->from('item_detail_invoices AS idi')
+                    ->whereColumn('idi.parent_inv_id', 'inv.id')
+                    ->whereIn('idi.item_id', $paketIds);
+            })
+            ->selectRaw('COUNT(*) AS cnt, COALESCE(SUM(inv.less_nominal * inv.nominal_currency), 0) AS sisa')
+            ->first();
+
+        return ['count' => (int) $row->cnt, 'sisa' => (float) $row->sisa];
+    }
     public function sumUnpaid(string $start, string $end, array $paketIds = [], string $dateColumn = 'issue_date'): array
     {
         // Map filter_waktu ke kolom aktual di invoices_all_from_xeros

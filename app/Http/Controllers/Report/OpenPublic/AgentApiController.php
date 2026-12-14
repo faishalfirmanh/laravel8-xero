@@ -15,6 +15,8 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
+
 use DB;
 use Illuminate\Support\Facades\Schema;
 use Log;
@@ -59,27 +61,20 @@ class AgentApiController extends Controller
 
     public function getCoaPaketPaymentSummaryV2(Request $request)
     {
-        DB::listen(function ($q) {
-            Log::info('SQL ' . round($q->time) . 'ms', ['sql' => $q->sql, 'bindings' => $q->bindings]);
-        });
+        // Logging SQL hanya saat debugging
+        if (config('app.debug') && $request->boolean('debug_sql')) {
+            DB::listen(function ($q) {
+                Log::info('SQL ' . round($q->time) . 'ms', ['sql' => $q->sql]);
+            });
+        }
 
-        $filterWaktu = $request->get('filter_waktu', 'tgl_bayar'); // 'tgl_bayar' | 'tgl_faktur'
-
-        $columnMap = [
-            'tgl_bayar' => 'tgl_bayar',
-            'tgl_faktur' => 'tgl_faktur',
-        ];
+        $filterWaktu = $request->get('filter_waktu', 'tgl_bayar');
+        $columnMap = ['tgl_bayar' => 'tgl_bayar', 'tgl_faktur' => 'tgl_faktur'];
         $dateColumn = $columnMap[$filterWaktu] ?? 'tgl_bayar';
 
-        $dateFrom = $request->get('date_from')
-            ? $request->get('date_from')
-            : now()->startOfMonth()->format('Y-m-d');
+        $dateFrom = $request->get('date_from') ?: now()->startOfMonth()->format('Y-m-d');
+        $dateTo = $request->get('date_to') ?: now()->endOfMonth()->format('Y-m-d');
 
-        $dateTo = $request->get('date_to')
-            ? $request->get('date_to')
-            : now()->endOfMonth()->format('Y-m-d');
-
-        // paket_id: opsional, boleh 1 nilai atau array
         $request->merge(['paket_id' => Arr::wrap($request->input('paket_id'))]);
 
         $validator = Validator::make($request->all(), [
@@ -95,18 +90,40 @@ class AgentApiController extends Controller
 
         $paketIds = array_values(array_unique(array_map('intval', $request->input('paket_id', []))));
 
-        // getByCodes() mengembalikan Collection, ambil satu COA-nya
-        $coa = $this->repo->getByCodes(['6023'])->first();
+        // Tanpa filter paket -> selesaikan sekali ke daftar ID (kecil), dipakai kedua query
+        if (empty($paketIds)) {
+            $paketIds = $this->resolveDefaultPaketIds();
+        }
+
+        $coa = Cache::remember('coa_fee_agen_' . self::COA_FEE_AGEN, 600, function () {
+            return $this->repo->getByCodes([self::COA_FEE_AGEN])->first();
+        });
         if (!$coa) {
-            return $this->error('COA 6023 (fee agen) tidak ditemukan', 404);
+            return $this->error('COA ' . self::COA_FEE_AGEN . ' (fee agen) tidak ditemukan', 404);
+        }
+
+        // Tidak ada paket yang cocok -> tidak perlu query berat
+        if (empty($paketIds)) {
+            return response()->json([
+                'status' => true,
+                'data' => [
+                    'fee_agen_coa' => $coa->code . ' | BIAYA KOMISI AGENT KANTOR',
+                    'fee_agen_count' => 0,
+                    'fee_agen_total' => 0,
+                    'belum_bayar_count' => 0,
+                    'belum_bayar_sisa' => 0,
+                ],
+            ]);
         }
 
         $t0 = microtime(true);
         $fee = $this->repo_trans_coa->sumByCoaId($coa->id, $dateFrom, $dateTo, $paketIds, $dateColumn);
         $t1 = microtime(true);
-        $belum = $this->repo_invoice->sumUnpaid($dateFrom, $dateTo, $paketIds, $dateColumn);
+        $belum = $this->repo_invoice->sumUnpaidSummary($dateFrom, $dateTo, $paketIds, $dateColumn);
         $t2 = microtime(true);
+
         Log::info('coa-paket-summary', [
+            'paket_ids' => count($paketIds),
             'fee_detik' => round($t1 - $t0, 2),
             'belum_detik' => round($t2 - $t1, 2),
         ]);
@@ -118,9 +135,21 @@ class AgentApiController extends Controller
                 'fee_agen_count' => $fee['count'],
                 'fee_agen_total' => $fee['total'],
                 'belum_bayar_count' => $belum['count'],
-                'belum_bayar_sisa' => $belum['sisa']
+                'belum_bayar_sisa' => $belum['sisa'],
             ],
         ]);
+    }
+
+    private function resolveDefaultPaketIds(): array
+    {
+        return Cache::remember('paket_ids_default_A', 300, function () {
+            return DB::table('items_paket_all_from_xeros')
+                ->where('jenis_item', 1)
+                ->where('nama_paket', 'like', 'A/%')
+                ->pluck('id')
+                ->map(fn($id) => (int) $id)
+                ->all();
+        });
     }
 
     public function getInvoiceByPaketArrival(Request $request)
@@ -235,7 +264,7 @@ class AgentApiController extends Controller
             return [
                 'invoice_number' => $row->invoice_number,
                 'nama_jamaah' => $row->nama_jamaah,
-                 'nama_paket' => $namaPaket,
+                'nama_paket' => $namaPaket,
                 'nama_mitra_agent' => $namaMitra,
                 'phone_number' => $row->phone_number,
                 'total_tagihan' => $totalTagihan,
