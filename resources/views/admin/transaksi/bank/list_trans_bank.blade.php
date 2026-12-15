@@ -600,6 +600,27 @@ $(document).ready(function() {
         return d.toLocaleDateString('en-GB', options);
     }
 
+    const URL_BANK_TRANS = `{{ route('bank-trans-allByIdBank') }}`;
+    function updateTotals(json) {
+        if (!json || !json.data) return;
+
+        const pg   = json.data;                       // paginator + total_*
+        const rows = Array.isArray(pg.data) ? pg.data : [];
+
+        $('#receive_nom').text('Penerimaan ' + formatCurrency(Number(pg.total_penerimaan ?? 0)));
+        $('#spen_nom').text('Pengeluaran ' + formatCurrency(Number(pg.total_pengeluaran ?? 0)));
+
+        // Info bank dari baris pertama (jika ada data)
+        if (rows.length && rows[0].get_bank) {
+            const b = rows[0].get_bank;
+            $('#title_header').text('Daftar Transaksi ' + b.name);
+            $('#final_nom').text('Saldo akhir ' + formatCurrency(b.final_nominal_currency));
+
+            currentBank.text     = b.name + ' (' + (b.currency_code || '-') + ')';
+            currentBank.currency = b.currency_code || 'IDR';
+        }
+    }
+
     // --- 1. DATATABLE CONFIG ---
     let columnBills = [
         {
@@ -688,7 +709,6 @@ $(document).ready(function() {
             data: 'nama_pembuat', 
             name: 'nama_pembuat',
             render: function(data,type,row){
-                console.log('data',row)
                 return data;
             }
         },
@@ -701,9 +721,9 @@ $(document).ready(function() {
                
                 let base_url = window.location.origin
                  $("#title_header").text('Daftar Transaksi ' + row.get_bank.name);
-                $("#spen_nom").text('Pengeluaran ' + formatCurrency(row.get_bank.sum_curr_spend));
-                $("#receive_nom").text('Penerimaan ' + formatCurrency(row.get_bank.sum_curr_receive));
-                $("#final_nom").text('Saldo akhir ' + formatCurrency(row.get_bank.final_nominal_currency));
+                // $("#spen_nom").text('Pengeluaran ' + formatCurrency(row.get_bank.sum_curr_spend));
+                // $("#receive_nom").text('Penerimaan ' + formatCurrency(row.get_bank.sum_curr_receive));
+                // $("#final_nom").text('Saldo akhir ' + formatCurrency(row.get_bank.final_nominal_currency));
                
                 currentBank.text = row.get_bank.name + ' (' + (row.get_bank.currency_code || '-') + ')';
                 currentBank.currency = row.get_bank.currency_code || 'IDR';  
@@ -761,10 +781,25 @@ $(document).ready(function() {
     // );
 
 
+    $(document).off('ajaxSuccess.bankTotals').on('ajaxSuccess.bankTotals', function (event, jqXHR, ajaxOptions, response) {
+        if (!ajaxOptions || !ajaxOptions.url || ajaxOptions.url.indexOf(URL_BANK_TRANS) !== 0) return;
+
+        let json = response;
+        if (typeof json === 'string') {
+            try { json = JSON.parse(json); } catch (e) { return; }
+        }
+        updateTotals(json);
+    });
+
     function loadTable() {
         if ($.fn.DataTable.isDataTable('#tableHotel')) {
             $('#tableHotel').DataTable().destroy();
         }
+
+        $('#tableHotel').off('xhr.dt').on('xhr.dt', function (e, settings, json) {
+            updateTotals(json);
+        });
+
         table = initGlobalDataTableTokenSelected(
             '#tableHotel',
             `{{ route('bank-trans-allByIdBank') }}`,
