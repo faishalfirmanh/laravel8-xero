@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Config;
 use App\Http\Controllers\Controller;
 use App\Http\Repository\Config\ConfigCurrencyRepository;
 use App\Http\Repository\Config\ConfigMasterCurrencyRepository;
+use App\Services\HalalGoService;
+use DB;
 use Illuminate\Http\Request;
+use Log;
 use Validator;
 use App\Traits\ApiResponse;
 class ConfigCurrencyApiController
@@ -46,18 +49,52 @@ class ConfigCurrencyApiController
 
     public function savedMasterConfigCurrency(Request $request)
     {
+
+        $isSyncHalal = $request->boolean('is_save_go_halal');
         $validator = Validator::make($request->all(), [
             'id' => 'required|numeric|exists:m_currency,id',
-            'nominal_currency' => 'required|numeric',
+            // Halal Go mewajibkan kurs > 0
+            'nominal_currency' => 'required|numeric' . ($isSyncHalal ? '|gt:0' : ''),
             'satu_rupiah' => 'nullable|numeric',
             'is_active' => 'nullable|boolean',
+            'is_save_go_halal' => 'required|boolean'
         ]);
 
         if ($validator->fails()) {
             return $this->error($validator->errors(), 404);
         }
-
+        // 1) Simpan ke database lokal (flag is_save_go_halal hanya penanda, bukan kolom tabel)
         $savedd = $this->repo_master->CreateOrUpdate($request->all(), $request->id);
+
+        if (!$isSyncHalal) {
+            return $this->autoResponse($savedd);
+        }
+
+        // 2) Kirim kurs ke Halal Go
+        $currency = DB::table('m_currency')->where('id', $request->id)->first();
+        $code = $currency ? strtoupper(trim((string) $currency->code_curr)) : '';
+
+        if ($code === '') {
+            return $this->error('Kurs tersimpan di sistem, tetapi kode mata uang kosong sehingga tidak dikirim ke Halal Go.', 422);
+        }
+
+        $result = app(HalalGoService::class)->updateKurs($code, (float) $request->nominal_currency);
+
+        if (!$result['ok']) {
+            Log::error('[HalalGo] savedMasterConfigCurrency: sync kurs gagal', [
+                'id' => $request->id,
+                'currency' => $code,
+                'kurs' => $request->nominal_currency,
+                'result' => $result,
+            ]);
+
+            $detail = !empty($result['errors']) ? ' (' . implode('; ', $result['errors']) . ')' : '';
+
+            return $this->error(
+                'Kurs tersimpan di sistem, tetapi gagal dikirim ke Halal Go: ' . $result['message'] . $detail,
+                422
+            );
+        }
         return $this->autoResponse($savedd);
     }
 

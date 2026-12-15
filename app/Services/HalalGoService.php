@@ -201,6 +201,47 @@ class HalalGoService
     }
 
     /**
+     * POST /update-kurs
+     *
+     * Body : { "currency": "USD", "kurs": 16250 }
+     *   - currency : kode mata uang (m_currency.code_curr), mis. USD / SAR
+     *   - kurs     : nilai 1 unit mata uang tsb dalam IDR (> 0)  => m_currency.nominal_currency
+     *
+     * Response sukses (201):
+     *   { status:true, message:"Kurs disimpan",
+     *     data:{ currency, kurs, jual, beli, timestamp, status_ghg:{status,message} } }
+     *
+     * Return: ['ok','http_status','kode_paket'(null),'status_ghg','message','data']
+     *         atau ['ok'=>false,'http_status','message','errors'=>[]]
+     */
+    public function updateKurs(string $currency, float $kurs): array
+    {
+        $currency = strtoupper(trim($currency));
+
+        if ($currency === '' || $kurs <= 0) {
+            Log::warning('[HalalGo] update-kurs: dibatalkan, currency kosong atau kurs <= 0', [
+                'currency' => $currency,
+                'kurs' => $kurs,
+            ]);
+            return $this->fail(0, 'Kode mata uang kosong atau kurs tidak valid');
+        }
+
+        $payload = [
+            'currency' => $currency,
+            // 16250.0 dikirim sebagai 16250 supaya sama dengan contoh dokumentasi
+            'kurs' => floor($kurs) == $kurs ? (int) $kurs : $kurs,
+        ];
+
+        return $this->call(
+            'update-kurs',
+            '/update-kurs',
+            fn(string $token) => $this->http(30)->withToken($token)
+                ->post($this->baseUrl . '/update-kurs', $payload),
+            $payload
+        );
+    }
+
+    /**
      * POST /update-seat
      */
     public function updateSeat(string $kodePaket, int $maxSlot, int $availableSlot, int $filledSlot): array
@@ -235,7 +276,7 @@ class HalalGoService
         }
 
         $contents = file_get_contents($absolutePath);
-        $filename = $filename = $filename ?: 'itinerary.' . (pathinfo($absolutePath, PATHINFO_EXTENSION) ?: 'pdf');//$filename ?: 'itenary.pdf';
+        $filename = $filename ?: 'itinerary.' . (pathinfo($absolutePath, PATHINFO_EXTENSION) ?: 'pdf');
 
         return $this->call(
             'upload-itenary',
@@ -289,7 +330,7 @@ class HalalGoService
         $body = $res->json() ?? [];
         $duration = $this->elapsed($start);
 
-        // Dokumen: create/update-package => 201. Terima 200 juga untuk endpoint lain.
+        // Dokumen: create/update-package/update-kurs => 201. Terima 200 juga untuk endpoint lain.
         if (in_array($res->status(), [200, 201], true) && data_get($body, 'status') === true) {
             $result = [
                 'ok' => true,
@@ -298,6 +339,7 @@ class HalalGoService
                 'kode_paket' => data_get($body, 'data.kode_paket', $ctx['kode_paket'] ?? null),
                 'status_ghg' => data_get($body, 'data.status_ghg'),
                 'message' => data_get($body, 'message'),
+                'data' => data_get($body, 'data'),
             ];
 
             // status_ghg.status = false artinya relay Mitra -> GoHalalGo bermasalah,

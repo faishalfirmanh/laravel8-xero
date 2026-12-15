@@ -18,7 +18,8 @@ class MasterCurrency extends Model
         'nominal_currency',
         'is_active',
         'created_by',
-        'ket'
+        'ket',
+        'is_save_go_halal'//jika bernilai true saat edit dikirm ke go halal
     ];
 
     protected $appends = [
