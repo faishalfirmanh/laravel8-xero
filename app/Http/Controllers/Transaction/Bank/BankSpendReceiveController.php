@@ -481,21 +481,18 @@ class BankSpendReceiveController extends Controller
         } else {
             $data = $this->repo_trans_all_bank->getAllDataWithDefault($where, $request->limit, $request->page, 'date_transaction', 'DESC', ['getPbill', 'getPBank', 'getInv', 'getFeeOver'], $whereNull);
         }
+
+        $keyword = $request->filled('keyword') ? trim($request->input('keyword')) : null;
         $totals = DB::table('transaction_nominal_bank_accounts')
-            ->where('uuid_bank', $request->bank_id_xero)
-            ->when($request->date_start, function ($q, $v) {
-                $q->whereDate('date_transaction', '>=', $v);
+            ->where($where)
+            ->when($keyword !== null, function ($q) use ($keyword) {
+                $q->where('reference_detail', 'like', '%' . $keyword . '%');
             })
-            ->when($request->date_end, function ($q, $v) {
-                $q->whereDate('date_transaction', '<=', $v);
-            })
-            ->when($request->keyword, function ($q, $v) {
-                $q->where('reference_detail', 'like', '%' . $v . '%');
-            })
+            // ->whereNull('deleted_at') // aktifkan jika modelnya SoftDeletes
             ->selectRaw('
-        SUM(total_base_receive) as total_penerimaan,
-        SUM(total_base_spend)   as total_pengeluaran
-    ')
+            COALESCE(SUM(total_base_receive), 0) AS total_penerimaan,
+            COALESCE(SUM(total_base_spend), 0)   AS total_pengeluaran
+        ')
             ->first();
 
         $data->appends($request->query());
