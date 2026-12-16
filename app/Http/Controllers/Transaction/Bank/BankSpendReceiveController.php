@@ -451,7 +451,7 @@ class BankSpendReceiveController extends Controller
         return $this->autoResponse($data);
     }
 
-    public function getAllPaginateDetail(Request $request)
+     public function getAllPaginateDetail(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'page' => 'required|integer',
@@ -461,11 +461,13 @@ class BankSpendReceiveController extends Controller
             'bank_id_xero' => 'required|integer|exists:bank_xeros,id',
             'date_start' => 'nullable|date',
             'date_end' => 'nullable|date|after_or_equal:date_start',
+            'user_id' => 'nullable|integer',
         ]);
 
         if ($validator->fails()) {
             return $this->error($validator->errors(), 404);
         }
+
         $where = function ($q) use ($request) {
             $q->where('uuid_bank', $request->bank_id_xero)
                 ->when($request->date_start, function ($q, $v) {
@@ -473,9 +475,13 @@ class BankSpendReceiveController extends Controller
                 })
                 ->when($request->date_end, function ($q, $v) {
                     $q->whereDate('date_transaction', '<=', $v);
+                })
+                ->when($request->filled('user_id'), function ($q) use ($request) {
+                    $q->where('created_by', $request->user_id);
                 });
         };
         $whereNull = [];
+
         if ($request->keyword != null) {
             $data = $this->repo_trans_all_bank->searchData($where, $request->limit, $request->page, 'reference_detail', $request->keyword, ['getPbill', 'getPBank', 'getInv', 'getFeeOver'], $whereNull);
         } else {
@@ -499,7 +505,6 @@ class BankSpendReceiveController extends Controller
         $data = $data->toArray();
         $data['total_penerimaan'] = (float) ($totals->total_penerimaan ?? 0);
         $data['total_pengeluaran'] = (float) ($totals->total_pengeluaran ?? 0);
-
 
         return $this->autoResponse($data);
     }

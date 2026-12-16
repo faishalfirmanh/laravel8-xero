@@ -13,6 +13,7 @@ use App\Http\Controllers\Report\CoaPaketPaymentController;
 use App\Http\Controllers\Report\OpenPublic\RetailApiController;
 use App\Http\Controllers\Report\OpenPublic\AgentApiController;
 use App\Http\Controllers\Report\OpenPublic\KloterController;
+use App\Http\Controllers\Report\OpenPublic\PublicVoiceDetailApiController;
 use App\Http\Controllers\Report\ProfitLossController;
 use App\Http\Controllers\Toko\MasterData\UnitController;
 use App\Http\Controllers\Toko\MasterData\ProductUomController;
@@ -174,6 +175,7 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
     //kasir retail
     Route::prefix('cash')->group(function () {
         Route::get('summary', [PublicApiController::class, 'getCashSummaryByDateType']);//summary
+        Route::get('list-in', [PublicVoiceDetailApiController::class, 'getCashIncomeListByDateType']);//list pemasukan tunai
         Route::get('list-out', [PublicApiController::class, 'getCashExpenseListByDateType']);//list pengeluaran
         Route::get('list-bill', [PublicApiController::class, 'getCashUnpaidListByDateType']);//list tagihan belm bayar
     });
@@ -181,14 +183,18 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
     Route::prefix('online')->group(function () {
         Route::get('summary', [RetailApiController::class, 'getTransferSummaryByDateType']);
         Route::get('list', [RetailApiController::class, 'getTransferListByDateType']);
+        Route::get('list-out', [PublicVoiceDetailApiController::class, 'getTransferExpenseListByDateType']);
+        Route::get('list-bill', [PublicVoiceDetailApiController::class, 'getTransferUnpaidListByDateType']);
     });
 
     Route::prefix('agen')->group(function () {
         Route::get('summary', [AgentApiController::class, 'getCoaPaketPaymentSummaryV2']);
         Route::get('list', [AgentApiController::class, 'getInvoiceByPaketArrival']);
+        Route::get('list-fee', [PublicVoiceDetailApiController::class, 'getAgentFeeListByDateType']);
     });
     Route::prefix('kloter')->group(function () {
         Route::get('list', [KloterController::class, 'getProfitAndLostV3NoRequired']);
+        Route::get('detail', [PublicVoiceDetailApiController::class, 'getKloterCoaDetail']);
     });
 
     Route::prefix('payment')->group(function () {
@@ -199,7 +205,15 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
     });
     Route::prefix('cs')->group(function () {
         Route::get('jamaah', [JamaahPublicController::class, 'getJamaah']);
+        Route::get('jamaah/detail', [PublicVoiceDetailApiController::class, 'getJamaahDetail']);
         Route::get('paket', [JamaahPublicController::class, 'getPaketUmroh']);
+        Route::get('paket/{id}/detail', [PublicVoiceDetailApiController::class, 'getPaketDetail']);
+    });
+    Route::prefix('detail')->group(function () {
+        Route::get('invoice/{invoiceId}', [PublicVoiceDetailApiController::class, 'getInvoiceDetail']);
+    });
+    Route::prefix('voice')->group(function () {
+        Route::get('realtime-context', [PublicVoiceDetailApiController::class, 'getVoiceRealtimeContext']);
     });
     Route::prefix('boot')->group(function () {
         Route::get('notif-tagihan', [BootController::class, 'cekNotifPelunasan'])->name('cek_tagihan');//INV = Hari ini dan status belum paid
@@ -234,6 +248,7 @@ Route::prefix("xero")->group(function () {
     Route::get('/bank-accounts/{accountId}/transaction', [BankSyncTransController::class, 'receivedTransactions']);//BankSyncTransController,//BankController
 
     Route::get('tes-download', [XeroDownloadInvoiceController::class, 'testXeroExport'])->name('download-inv-export');
+     Route::get('search_user', [UserController::class, 'searchUserSelect'])->name('search-user-select2');
 });
 
 Route::get('status-job/{jobId}', [InvoiceXeroLocalController::class, 'getSyncStatus'])->name('cek-sync-job-inv-xero');

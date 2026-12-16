@@ -124,6 +124,31 @@ class UserController extends Controller
             return $this->error("Gagal menyimpan data: " . $th->getMessage(), 500);
         }
     }
+    
+    
+     public function searchUserSelect(Request $request)
+    {
+
+        $validator = Validator::make($request->all(), [
+            'page' => 'required|integer',
+            'keyword' => 'nullable|string',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error($validator->errors(), 404);
+        }
+
+        $where = [];
+        if ($request->keyword != null) {
+            $data = $this->repo->searchData($where, 10, $request->page, 'name', strtoupper($request->keyword));
+        } else {
+            $data = $this->repo->getAllDataWithDefault($where, 10, $request->page, 'name', 'ASC');//getDataPaginate("name",10,$request->keyword);
+        }
+        //$data['menu']= $request->menu;
+        return $this->autoResponse($data);
+
+    }
+
 
 
     public function store(Request $request)

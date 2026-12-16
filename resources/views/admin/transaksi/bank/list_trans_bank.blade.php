@@ -69,6 +69,85 @@
 /* opsi di dropdown boleh wrap supaya nama paket panjang terbaca penuh */
 .select2-results__option { white-space: normal; word-break: break-word; }
 
+
+/* ── Filter User (select2) ── */
+#filter_user + .select2-container { width: 220px !important; }
+
+#filter_user + .select2-container .select2-selection--single {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: calc(1.5em + .5rem + 2px);   /* sama dengan form-control-sm */
+    background: #fff;
+    border: 1px solid #ced4da;
+    border-radius: .2rem;
+    transition: border-color .15s, box-shadow .15s;
+}
+#filter_user + .select2-container--focus .select2-selection--single,
+#filter_user + .select2-container--open .select2-selection--single {
+    border-color: #80bdff;
+    box-shadow: 0 0 0 .15rem rgba(0, 123, 255, .15);
+}
+#filter_user + .select2-container .select2-selection__rendered {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 40px 0 .5rem;
+    font-size: .875rem;
+    line-height: 1.5;
+    color: #495057;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#filter_user + .select2-container .select2-selection__placeholder { color: #6c757d; }
+#filter_user + .select2-container .select2-selection__clear {
+    position: absolute;
+    right: 22px;
+    top: 50%;
+    transform: translateY(-50%);
+    float: none;
+    margin: 0;
+    line-height: 1;
+    color: #999;
+}
+#filter_user + .select2-container .select2-selection__clear:hover { color: #dc3545; }
+#filter_user + .select2-container .select2-selection__arrow {
+    position: absolute;
+    top: 0;
+    right: 4px;
+    height: 100%;
+}
+
+/* dropdown: lebar mengikuti select (menimpa min-width 350px global) */
+.select2-dropdown.dd-filter-user {
+    min-width: 220px !important;
+    width: 220px !important;
+    border: 1px solid #ced4da;
+    border-radius: .25rem;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .12);
+    font-size: .875rem;
+    overflow: hidden;
+}
+.dd-filter-user .select2-search--dropdown { padding: 8px; background: #f7f9fb; }
+.dd-filter-user .select2-search--dropdown .select2-search__field {
+    height: 30px;
+    padding: 4px 8px;
+    border: 1px solid #ced4da;
+    border-radius: .2rem;
+    outline: none;
+}
+.dd-filter-user .select2-search--dropdown .select2-search__field:focus {
+    border-color: #80bdff;
+    box-shadow: 0 0 0 .15rem rgba(0, 123, 255, .15);
+}
+.dd-filter-user .select2-results__options { max-height: 240px; }
+.dd-filter-user .select2-results__option { padding: 6px 12px; }
+.dd-filter-user .select2-results__option--highlighted[aria-selected],
+.dd-filter-user .select2-results__option--highlighted.select2-results__option--selectable {
+    background: #1c3a5e;
+    color: #fff;
+}
 /*modal transfer*/
 
 /* ── MODAL TRANSFER ── */
@@ -211,6 +290,12 @@
     </div>
 
     <form id="formFilterDate" class="px-3 pt-3 pb-0 d-flex flex-wrap align-items-end justify-content-end" style="gap:10px;">
+        <div>
+            <label class="mb-1 small font-weight-bold">User</label>
+            <select id="filter_user" class="form-control form-control-sm" style="width:220px;">
+                <option value=""></option>
+            </select>
+        </div>
         <div>
             <label class="mb-1 small font-weight-bold">Dari</label>
             <input type="date" id="filter_date_start" class="form-control form-control-sm" style="width:150px;">
@@ -584,6 +669,35 @@ $(document).ready(function() {
         openDetailModal(openId);
     }
 
+
+    function initSelectUserFilter() {
+        $('#filter_user').select2({
+            placeholder: 'Semua user',
+            allowClear: true,
+            width: '220px',
+            ajax: {
+                url: "{{ route('search-user-select2') }}",
+                type: "GET",
+                dataType: 'json',
+                delay: 250,
+                data: function (params) {
+                    return { page: params.page || 1, keyword: params.term || '' };
+                },
+                processResults: function (response, params) {
+                    params.page = params.page || 1;
+                    return {
+                        results: $.map(response.data.data, function (item) {
+                            return { id: item.id, text: item.name };
+                        }),
+                        pagination: { more: response.data.next_page_url !== null }
+                    };
+                },
+                cache: true
+            }
+        });
+    }
+    initSelectUserFilter();
+
     function openDetailModal(p_transBank) {
         $('#idHotelInput').val(p_transBank);
         $('.modal-title').text(`Edit Bank Trans `);
@@ -808,7 +922,8 @@ $(document).ready(function() {
                 'kolom_name'   : 'reference',
                 'bank_id_xero' : lastSegment,
                 'date_start'   : $('#filter_date_start').val() || '',
-                'date_end'     : $('#filter_date_end').val() || ''
+                'date_end'     : $('#filter_date_end').val() || '',
+                'user_id'      : $('#filter_user').val() || ''
             }
         );
     }
@@ -829,6 +944,7 @@ $(document).ready(function() {
 
 $('#btnResetFilterDate').on('click', function () {
     $('#filter_date_start, #filter_date_end').val('');
+    $('#filter_user').val(null).trigger('change');
     loadTable();
 });
 
