@@ -47,6 +47,17 @@ class LogHistoryController extends Controller
             $where[] = ['created_at', '<', Carbon::parse($request->date_end)->addDay()->startOfDay()->toDateTimeString()];
         }
 
+        // Role "it" melihat semua data, role lain hanya data miliknya sendiri
+        $user = $request->user_login;
+
+        $isIt = $user->roles->contains(function ($role) {
+            return strtolower(trim($role->nama_role)) === 'it';
+        });
+
+        if (!$isIt) {
+            $where[] = ['user_id', '=', $user->id];
+        }
+
         if ($request->keyword != null) {
             $data = $this->repo->searchData(
                 $where,
