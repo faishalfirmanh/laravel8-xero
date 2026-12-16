@@ -85,6 +85,107 @@ class HotelFinanceController extends Controller
     }
 
     /**
+     * Report Pembayaran Cash Saudi (Email #348)
+     * Menampilkan daftar pembayaran CASH_SAUDI beserta ringkasan agregat
+     */
+    public function cashSaudiReport(Request $request)
+    {
+        $baseQuery = HotelVendorPayment::with(['supplier', 'allocation.group', 'items', 'creator'])
+            ->where('payment_method', 'CASH_SAUDI');
+
+        if ($request->filled('supplier_id')) {
+            $baseQuery->where('supplier_id', $request->supplier_id);
+        }
+
+        $dateCol = $request->get('date_field') === 'note_date' ? 'note_date' : 'payment_date';
+        if ($request->filled('date_from')) {
+            $baseQuery->whereDate($dateCol, '>=', $request->date_from);
+        }
+        if ($request->filled('date_to')) {
+            $baseQuery->whereDate($dateCol, '<=', $request->date_to);
+        }
+
+        if ($request->filled('receipt_status')) {
+            if ($request->receipt_status === 'WITH_RECEIPT') {
+                $baseQuery->whereNotNull('proof_file')->where('proof_file', '!=', '');
+            } elseif ($request->receipt_status === 'WITHOUT_RECEIPT') {
+                $baseQuery->where(function ($q) {
+                    $q->whereNull('proof_file')->orWhere('proof_file', '');
+                });
+            }
+        }
+
+        if ($request->filled('search')) {
+            $s = trim($request->search);
+            $baseQuery->where(function ($q) use ($s) {
+                $q->where('paid_by', 'like', "%{$s}%")
+                  ->orWhere('received_by', 'like', "%{$s}%")
+                  ->orWhere('payment_reference', 'like', "%{$s}%")
+                  ->orWhere('invoice_number', 'like', "%{$s}%")
+                  ->orWhere('remarks', 'like', "%{$s}%")
+                  ->orWhereHas('supplier', function ($sq) use ($s) {
+                      $sq->where('name', 'like', "%{$s}%");
+                  });
+            });
+        }
+
+        $summaryQuery = clone $baseQuery;
+        $totalTransactions = (clone $summaryQuery)->count();
+        $totalAmountSar = (float) ((clone $summaryQuery)->sum('amount_sar') ?: 0);
+        $withReceipt = (clone $summaryQuery)->whereNotNull('proof_file')->where('proof_file', '!=', '')->count();
+        $withoutReceipt = max(0, $totalTransactions - $withReceipt);
+
+        $perPage = min(200, max(1, (int) $request->get('per_page', 25)));
+        $payments = $baseQuery
+            ->orderBy('payment_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->paginate($perPage);
+
+        return $this->success([
+            'summary' => [
+                'total_transactions'    => $totalTransactions,
+                'total_amount_sar'      => round($totalAmountSar, 2),
+                'with_receipt_count'    => $withReceipt,
+                'without_receipt_count' => $withoutReceipt,
+            ],
+            'payments' => $payments,
+        ], 'Report pembayaran Cash Saudi berhasil diambil');
+    }
+
+    /**
+     * Helper unggah berkas bukti kwitansi ke public/uploads/hotel_receipts
+     */
+    protected function handleReceiptUpload(Request $request, ?string $existingFile = null): ?string
+    {
+        if (!$request->hasFile('proof_file')) {
+            return $existingFile;
+        }
+        $file = $request->file('proof_file');
+        if (!$file || !$file->isValid()) {
+            return $existingFile;
+        }
+
+        $uploadDir = public_path('uploads/hotel_receipts');
+        if (!is_dir($uploadDir)) {
+            @mkdir($uploadDir, 0755, true);
+        }
+
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $safeExt = preg_replace('/[^a-z0-9]/', '', $ext) ?: 'jpg';
+        $filename = 'kwitansi_' . date('Ymd_His') . '_' . substr(md5(uniqid((string) mt_rand(), true)), 0, 8) . '.' . $safeExt;
+        $file->move($uploadDir, $filename);
+
+        if ($existingFile && strpos($existingFile, 'uploads/hotel_receipts/') === 0) {
+            $oldFull = public_path($existingFile);
+            if (is_file($oldFull)) {
+                @unlink($oldFull);
+            }
+        }
+
+        return 'uploads/hotel_receipts/' . $filename;
+    }
+
+    /**
      * Store new payment (Cash Saudi or Bank Transfer in SAR)
      */
     public function storePayment(Request $request)
@@ -92,26 +193,39 @@ class HotelFinanceController extends Controller
         $validator = Validator::make($request->all(), [
             'supplier_id'       => 'required|exists:hotel_suppliers,id',
             'allocation_id'     => 'nullable|exists:hotel_allocations,id',
+            'note_date'         => 'nullable|date',
             'payment_date'      => 'required|date',
             'payment_method'    => 'required|in:CASH_SAUDI,BANK_TRANSFER,XERO_SPEND_MONEY,OTHER',
             'amount_sar'        => 'required|numeric|min:0.01',
             'amount_idr'        => 'nullable|numeric|min:0',
             'exchange_rate'     => 'nullable|numeric|min:0',
             'payment_reference' => 'nullable|string|max:100',
+            'paid_by'           => 'nullable|string|max:150',
+            'received_by'       => 'nullable|string|max:150',
             'invoice_number'    => 'nullable|string|max:100',
+            'proof_file'        => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
             'remarks'           => 'nullable|string',
         ]);
 
         if ($validator->fails()) {
-            return $this->error('Validasi gagal', 422, $validator->errors());
+            return $this->error('Validasi gagal: ' . $validator->errors()->first(), 422, $validator->errors());
         }
 
         DB::beginTransaction();
         try {
             $data = $validator->validated();
+            unset($data['proof_file']);
             $data['created_by'] = auth()->id() ?: 1;
 
+            if ($request->hasFile('proof_file')) {
+                $data['proof_file'] = $this->handleReceiptUpload($request);
+            }
+
             $items = $request->get('items', []);
+            if (is_string($items)) {
+                $decoded = json_decode($items, true);
+                $items = is_array($decoded) ? $decoded : [];
+            }
             if (!empty($items) && is_array($items)) {
                 $sumItems = array_sum(array_column($items, 'amount_sar'));
                 if ($sumItems > 0) {
@@ -173,7 +287,7 @@ class HotelFinanceController extends Controller
     }
 
     /**
-     * Update payment (Inline edit / Quick edit)
+     * Update payment (Inline edit / Full edit termasuk upload kwitansi Cash Saudi)
      */
     public function updatePayment(Request $request, $id)
     {
@@ -182,8 +296,43 @@ class HotelFinanceController extends Controller
             return $this->error('Pembayaran tidak ditemukan', 404);
         }
 
+        $validator = Validator::make($request->all(), [
+            'supplier_id'       => 'sometimes|required|exists:hotel_suppliers,id',
+            'note_date'         => 'nullable|date',
+            'payment_date'      => 'sometimes|required|date',
+            'payment_method'    => 'sometimes|required|in:CASH_SAUDI,BANK_TRANSFER,XERO_SPEND_MONEY,OTHER',
+            'amount_sar'        => 'sometimes|required|numeric|min:0.01',
+            'payment_reference' => 'nullable|string|max:100',
+            'paid_by'           => 'nullable|string|max:150',
+            'received_by'       => 'nullable|string|max:150',
+            'invoice_number'    => 'nullable|string|max:100',
+            'proof_file'        => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
+            'remarks'           => 'nullable|string',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validasi gagal: ' . $validator->errors()->first(), 422, $validator->errors());
+        }
+
         $oldMethod = $payment->payment_method;
-        $payment->update($request->all());
+        $updateData = $validator->validated();
+        unset($updateData['proof_file']);
+
+        if ($request->boolean('remove_proof_file') && $payment->proof_file) {
+            if (strpos($payment->proof_file, 'uploads/hotel_receipts/') === 0) {
+                $oldFull = public_path($payment->proof_file);
+                if (is_file($oldFull)) {
+                    @unlink($oldFull);
+                }
+            }
+            $updateData['proof_file'] = null;
+        }
+
+        if ($request->hasFile('proof_file')) {
+            $updateData['proof_file'] = $this->handleReceiptUpload($request, $payment->proof_file);
+        }
+
+        $payment->update($updateData);
 
         // Catat Audit Log
         try {
@@ -196,7 +345,7 @@ class HotelFinanceController extends Controller
             ]);
         } catch (\Throwable $t) {}
 
-        return $this->success($payment->load(['supplier', 'allocation.group']), 'Pembayaran vendor berhasil diperbarui');
+        return $this->success($payment->load(['supplier', 'allocation.group', 'items']), 'Pembayaran vendor berhasil diperbarui');
     }
 
     /**

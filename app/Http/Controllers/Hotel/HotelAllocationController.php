@@ -19,6 +19,25 @@ class HotelAllocationController extends Controller
     {
         $query = HotelAllocation::with(['group', 'supplier', 'rooms', 'roomPassengers']);
 
+        if ($request->boolean('operational_only')) {
+            $query->whereHas('group', function ($gq) {
+                $gq->whereIn('record_origin', ['SCHEDULE', 'MANUAL'])
+                   ->where('group_code', 'not like', 'VEN-GRP-%')
+                   ->where('group_code', 'not like', 'BRK-%');
+            });
+        }
+
+        if ($request->filled('source_category')) {
+            $src = strtoupper($request->source_category);
+            $query->whereHas('group', function ($gq) use ($src) {
+                if ($src === 'KANTOR') {
+                    $gq->where('source_category', 'KANTOR')->orWhereNotNull('office_brand');
+                } else {
+                    $gq->where('source_category', $src);
+                }
+            });
+        }
+
         // 1. Live Keyword Search across Hotel, Voucher, Guide, and Group Name
         if ($request->filled('search')) {
             $s = trim($request->search);
@@ -30,6 +49,14 @@ class HotelAllocationController extends Controller
                       $gq->where('group_name', 'like', "%{$s}%")
                          ->orWhere('group_code', 'like', "%{$s}%");
                   });
+            });
+        }
+
+        if ($request->filled('departure_month') && preg_match('/^\d{4}-\d{2}$/', $request->departure_month)) {
+            $startMonth = $request->departure_month . '-01';
+            $endMonth = date('Y-m-t', strtotime($startMonth));
+            $query->whereHas('group', function ($gq) use ($startMonth, $endMonth) {
+                $gq->whereBetween('departure_date', [$startMonth, $endMonth]);
             });
         }
 
@@ -58,8 +85,9 @@ class HotelAllocationController extends Controller
             $query->where('reservation_bus_status', strtoupper($request->reservation_bus_status));
         }
 
+        $sortDir = strtolower((string) $request->get('sort_dir', $request->filled('departure_month') ? 'asc' : 'desc')) === 'asc' ? 'asc' : 'desc';
         $perPage = (int) $request->get('per_page', 25);
-        $data = $query->orderBy('check_in', 'desc')->paginate($perPage);
+        $data = $query->orderBy('check_in', $sortDir)->orderBy('id', 'asc')->paginate($perPage);
 
         return $this->success($data, 'Daftar alokasi reservasi hotel berhasil diambil');
     }
@@ -69,14 +97,26 @@ class HotelAllocationController extends Controller
         // Support creating a new group on the fly if group_id is not given
         $groupId = $request->group_id;
         if (empty($groupId) && $request->filled('group_name')) {
+            $rawName = trim((string) $request->group_name);
+            if (HotelGroup::isLikelySyarikahName($rawName)) {
+                return $this->error('Nama grup keberangkatan tidak boleh menggunakan nama syarikah/vendor!', 422);
+            }
+            $brand = HotelGroup::detectOfficeBrand($rawName);
+            $srcCat = HotelGroup::detectSourceCategory($rawName, $request->get('source_category'));
+            $depDate = $request->get('departure_date') ?: $request->check_in;
             $grp = HotelGroup::firstOrCreate(
-                ['group_code' => trim($request->group_name)],
+                ['group_code' => 'MAN-' . ($depDate ?: date('Ymd')) . '-' . strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $rawName), 0, 20))],
                 [
-                    'group_name'      => trim($request->group_name),
-                    'source_category' => $request->get('source_category', 'AGEN'),
-                    'departure_date'  => $request->check_in,
+                    'group_name'      => $rawName,
+                    'source_category' => $srcCat,
+                    'office_brand'    => $brand,
+                    'departure_date'  => $depDate,
                     'total_pax'       => (int) $request->get('allocated_pax', 0),
                     'duration_days'   => $request->get('duration_days', null),
+                    'flight_route'    => $request->get('flight_route', null),
+                    'program_order'   => $request->get('program_order', 'MADINAH_FIRST'),
+                    'guide_name'      => $request->get('guide_name', null),
+                    'record_origin'   => 'MANUAL',
                 ]
             );
             $groupId = $grp->id;
@@ -93,7 +133,7 @@ class HotelAllocationController extends Controller
             'total_nights'                => 'nullable|integer|min:0',
             'allocated_pax'               => 'nullable|integer|min:0',
             'meals_plan'                  => 'nullable|in:FB,BB,RO',
-            'reservation_hotel_status'    => 'nullable|in:PENDING,CONFIRMED,CHECKED_IN,CHECKED_OUT,CANCELLED',
+            'reservation_hotel_status'    => 'nullable|in:PENDING,CONFIRMED,CHECKED_IN,CHECKED_OUT,AMEND,CANCELLED',
             'reservation_catering_status' => 'nullable|in:NONE,ORDERED,CONFIRMED,DELIVERED',
             'reservation_bus_status'      => 'nullable|in:NONE,ORDERED,CONFIRMED,ASSIGNED',
             'total_charge_sar'            => 'nullable|numeric|min:0',

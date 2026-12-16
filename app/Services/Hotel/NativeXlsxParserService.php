@@ -131,34 +131,68 @@ class NativeXlsxParserService
 
     /**
      * Convert Excel serial date to Y-m-d format without timezone shift
+     * Rejects empty/zero/corrupt dates like 30-Dec-99 (1999-12-30) or year 5000.
      */
     public static function excelDateToDate($serial): ?string
     {
-        if (empty($serial)) {
+        if ($serial === null || $serial === '') {
             return null;
         }
         $str = trim((string) $serial);
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $str)) {
-            return $str;
+        if (
+            $str === '' ||
+            $str === '0' ||
+            $str === '0.0' ||
+            $str === '-' ||
+            stripos($str, '#') === 0 ||
+            strcasecmp($str, '30-Dec-99') === 0 ||
+            $str === '1999-12-30' ||
+            $str === '1899-12-30'
+        ) {
+            return null;
         }
-        if (is_numeric($str) && (float)$str > 30000 && (float)$str < 70000) {
-            $days = (int) round((float) $str);
-            $timestamp = ($days - 25569) * 86400;
-            return gmdate('Y-m-d', $timestamp);
+
+        $validateYear = function (?string $ymd): ?string {
+            if (!$ymd || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $ymd, $m)) {
+                return null;
+            }
+            $yr = (int) $m[1];
+            if ($yr < 2024 || $yr > 2035) {
+                return null;
+            }
+            return $ymd;
+        };
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $str)) {
+            return $validateYear($str);
+        }
+
+        // Valid Excel serial range for 2024..2035 is ~45292..49674
+        if (is_numeric($str)) {
+            $num = (float) $str;
+            if ($num >= 45000 && $num <= 51500) {
+                $days = (int) round($num);
+                $timestamp = ($days - 25569) * 86400;
+                return $validateYear(gmdate('Y-m-d', $timestamp));
+            }
+            return null;
         }
 
         // Handle string formats like "24-Jun-26", "2-Jul-26", "24-Jun-2026", "24/12/2026"
         $formats = ['j-M-y', 'd-M-y', 'j-M-Y', 'd-M-Y', 'd/m/Y', 'j/n/Y', 'Y-m-d'];
         foreach ($formats as $fmt) {
-            $dt = \DateTime::createFromFormat($fmt, $str, new \DateTimeZone('UTC'));
+            $dt = \DateTime::createFromFormat('!' . $fmt, $str, new \DateTimeZone('UTC'));
             if ($dt !== false) {
-                return $dt->format('Y-m-d');
+                $valid = $validateYear($dt->format('Y-m-d'));
+                if ($valid !== null) {
+                    return $valid;
+                }
             }
         }
 
         $parsed = strtotime($str);
         if ($parsed !== false) {
-            return gmdate('Y-m-d', $parsed);
+            return $validateYear(gmdate('Y-m-d', $parsed));
         }
         return null;
     }

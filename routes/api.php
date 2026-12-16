@@ -798,9 +798,12 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
     // 1. Groups & Itinerary Keberangkatan (Kantor - Agen)
     Route::get('/groups', [HotelGroupController::class, 'index']);
     Route::post('/groups', [HotelGroupController::class, 'store']);
+    Route::post('/groups-with-allocations', [HotelGroupController::class, 'storeWithAllocations']);
+    Route::delete('/groups-all', [HotelGroupController::class, 'destroyAll']);
     Route::get('/groups/{id}', [HotelGroupController::class, 'show']);
     Route::put('/groups/{id}', [HotelGroupController::class, 'update']);
     Route::delete('/groups/{id}', [HotelGroupController::class, 'destroy']);
+    Route::get('/groups-months', [HotelGroupController::class, 'availableMonths']);
     Route::get('/groups-allocations', [HotelGroupController::class, 'groupsWithAllocations']);
 
 
@@ -902,6 +905,10 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
             'message' => 'Fresh Clean Re-Import berhasil diselesaikan!',
             'schedule_result' => $res1,
             'finance_result' => $res2,
+            'operational_groups' => \App\Models\Hotel\HotelGroup::whereIn('record_origin', ['SCHEDULE', 'MANUAL'])->count(),
+            'kantor_groups' => \App\Models\Hotel\HotelGroup::whereIn('record_origin', ['SCHEDULE', 'MANUAL'])->where('source_category', 'KANTOR')->count(),
+            'agen_groups' => \App\Models\Hotel\HotelGroup::whereIn('record_origin', ['SCHEDULE', 'MANUAL'])->where('source_category', 'AGEN')->count(),
+            'vendor_ledger_groups' => \App\Models\Hotel\HotelGroup::where('record_origin', 'VENDOR_LEDGER')->count(),
             'total_groups' => \App\Models\Hotel\HotelGroup::count(),
             'total_allocations' => \App\Models\Hotel\HotelAllocation::count(),
             'total_payments' => \App\Models\Hotel\HotelVendorPayment::count(),
@@ -989,8 +996,10 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
 
 
     Route::get('/finance/suppliers', [HotelFinanceController::class, 'suppliersList']);
+    Route::get('/finance/cash-saudi-report', [HotelFinanceController::class, 'cashSaudiReport']);
     Route::get('/finance/payments/{id}', [HotelFinanceController::class, 'showPayment']);
     Route::put('/finance/payments/{id}', [HotelFinanceController::class, 'updatePayment']);
+    Route::post('/finance/payments/{id}/update', [HotelFinanceController::class, 'updatePayment']);
     Route::delete('/finance/payments/{id}', [HotelFinanceController::class, 'deletePayment']);
 
     Route::get('/audit-logs', [HotelFinanceController::class, 'auditLogs']);

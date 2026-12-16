@@ -104,6 +104,8 @@ class HotelExcelImportService
                 if (!$headerRowIdx) continue;
 
                 $currentGroup = null;
+                $groupExplicitOrder = [];
+                $groupCityTimeline = [];
                 $rowNumbers = array_keys($rows);
                 sort($rowNumbers);
 
@@ -111,91 +113,164 @@ class HotelExcelImportService
                     if ($rNum <= $headerRowIdx) continue;
                     $r = $rows[$rNum];
 
-                    $keb = trim($r['A'] ?? '');
-                    $groupName = trim($r['B'] ?? '');
-                    $pax = trim($r['C'] ?? '');
-                    $day = trim($r['D'] ?? '');
-                    $rute = trim($r['E'] ?? '');
-                    $cityOrHotel = trim($r['F'] ?? '');
-                    $hotelDetail = trim($r['G'] ?? '');
-                    $night = trim($r['H'] ?? '');
-                    $checkIn = trim($r['I'] ?? '');
-                    $checkOut = trim($r['J'] ?? '');
-                    $roomStr = trim($r['K'] ?? '');
-                    $ket = trim($r['L'] ?? '');
-                    $programCost = trim($r['M'] ?? '');
+                    $keb = trim((string) ($r['A'] ?? ''));
+                    $groupName = trim(preg_replace('/\s+/', ' ', (string) ($r['B'] ?? '')));
+                    $pax = trim((string) ($r['C'] ?? ''));
+                    $day = trim((string) ($r['D'] ?? ''));
+                    $rute = trim(preg_replace('/\s+/', ' ', (string) ($r['E'] ?? '')));
+                    $cityOrHotel = trim((string) ($r['F'] ?? ''));
+                    $hotelDetail = trim((string) ($r['G'] ?? ''));
+                    $night = trim((string) ($r['H'] ?? ''));
+                    $checkIn = trim((string) ($r['I'] ?? ''));
+                    $checkOut = trim((string) ($r['J'] ?? ''));
+                    $roomStr = trim((string) ($r['K'] ?? ''));
+                    $ket = trim((string) ($r['L'] ?? ''));
+                    $programCost = trim((string) ($r['M'] ?? ''));
 
-                    if (!empty($keb) || (!empty($groupName) && is_numeric($pax))) {
-                        $depDate = NativeXlsxParserService::excelDateToDate($keb);
-                        $paxInt = is_numeric($pax) ? (int)$pax : 0;
-                        $groupCode = $groupName ?: ('GRP-' . ($depDate ?: date('Ymd')) . '-' . $rNum);
+                    $depDate = NativeXlsxParserService::excelDateToDate($keb);
+                    $paxInt = is_numeric($pax) ? (int) round((float) $pax) : 0;
+                    $isValidName = !empty($groupName)
+                        && !HotelGroup::isScheduleNoteRow($groupName)
+                        && !HotelGroup::isLikelySyarikahName($groupName);
 
-                        $currentGroup = HotelGroup::firstOrCreate(
-                            ['group_code' => $groupCode, 'source_sheet' => $sheetName],
-                            [
-                                'group_name'      => $groupName ?: 'Rombongan ' . $groupCode,
-                                'source_category' => 'AGEN',
+                    if (($depDate !== null && $isValidName) || ($depDate === null && $isValidName && $paxInt > 0)) {
+                        $officeBrand = HotelGroup::detectOfficeBrand($groupName);
+                        $sourceCat = $officeBrand ? 'KANTOR' : 'AGEN';
+                        $sheetSlug = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $sheetName), 0, 12));
+                        $nameSlug = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $groupName), 0, 20));
+                        $groupCode = 'SCH-' . $sheetSlug . '-' . ($depDate ?: 'ND') . '-' . $nameSlug . '-R' . $rNum;
+
+                        $existingQuery = HotelGroup::where('record_origin', 'SCHEDULE')
+                            ->whereRaw('UPPER(TRIM(group_name)) = ?', [strtoupper($groupName)]);
+                        $depDate ? $existingQuery->whereDate('departure_date', $depDate) : $existingQuery->whereNull('departure_date');
+                        if ($paxInt > 0) $existingQuery->where('total_pax', $paxInt);
+                        if (!empty($day)) $existingQuery->whereRaw('UPPER(TRIM(COALESCE(duration_days, ""))) = ?', [strtoupper($day)]);
+
+                        $existing = $existingQuery->first();
+                        if ($existing) {
+                            $currentGroup = $existing;
+                            if ($existing->source_category !== $sourceCat || $existing->office_brand !== $officeBrand) {
+                                $existing->update(['source_category' => $sourceCat, 'office_brand' => $officeBrand]);
+                            }
+                        } else {
+                            $initOrder = (stripos($groupName . ' ' . $rute, 'MAKKAH DULU') !== false) ? 'MAKKAH_FIRST' : 'MADINAH_FIRST';
+                            $currentGroup = HotelGroup::create([
+                                'group_code'      => substr($groupCode, 0, 100),
+                                'group_name'      => substr($groupName, 0, 150),
+                                'source_category' => $sourceCat,
+                                'office_brand'    => $officeBrand,
                                 'departure_date'  => $depDate,
                                 'total_pax'       => $paxInt,
-                                'duration_days'   => $day ?: null,
-                                'flight_route'    => $rute ?: null,
+                                'duration_days'   => $day ? substr($day, 0, 30) : null,
+                                'flight_route'    => $rute ? substr($rute, 0, 150) : null,
+                                'program_order'   => $initOrder,
                                 'season_type'     => $seasonType,
-                            ]
-                        );
-                        $totalGroups++;
+                                'source_sheet'    => trim($sheetName),
+                                'record_origin'   => 'SCHEDULE',
+                            ]);
+                            $totalGroups++;
+                            if ($initOrder === 'MAKKAH_FIRST') $groupExplicitOrder[$currentGroup->id] = 'MAKKAH_FIRST';
+                        }
+                    } elseif ($currentGroup) {
+                        $grpUpdates = [];
+                        if (!empty($groupName)) {
+                            if (preg_match('/MAKK?AH\s+DULU/i', $groupName)) {
+                                $grpUpdates['program_order'] = 'MAKKAH_FIRST';
+                                $groupExplicitOrder[$currentGroup->id] = 'MAKKAH_FIRST';
+                            } elseif (preg_match('/MADINAH\s+DULU/i', $groupName)) {
+                                $grpUpdates['program_order'] = 'MADINAH_FIRST';
+                                $groupExplicitOrder[$currentGroup->id] = 'MADINAH_FIRST';
+                            }
+                            $existingNotes = (string) ($currentGroup->notes ?? '');
+                            if (stripos($existingNotes, $groupName) === false) {
+                                $grpUpdates['notes'] = trim($existingNotes ? "{$existingNotes} | {$groupName}" : $groupName);
+                            }
+                        }
+                        if (!empty($rute) && stripos((string) ($currentGroup->flight_route ?? ''), $rute) === false) {
+                            $curRoute = (string) ($currentGroup->flight_route ?? '');
+                            $grpUpdates['flight_route'] = substr(trim($curRoute ? "{$curRoute} / {$rute}" : $rute), 0, 150);
+                        }
+                        if (!empty($grpUpdates)) $currentGroup->update($grpUpdates);
                     }
 
                     if ($currentGroup && (!empty($cityOrHotel) || !empty($hotelDetail) || !empty($checkIn))) {
-                        $city = (stripos($cityOrHotel, 'MADINAH') !== false) ? 'MADINAH' :
-                               ((stripos($cityOrHotel, 'MAKKAH') !== false) ? 'MAKKAH' :
-                               ((stripos($hotelDetail, 'MADINAH') !== false) ? 'MADINAH' : 'MAKKAH'));
-
-                        $hotelName = $hotelDetail ?: $cityOrHotel;
-                        if (empty($hotelName) || in_array(strtoupper($hotelName), ['MADINAH', 'MAKKAH'])) {
-                            $hotelName = $cityOrHotel ?: 'Hotel ' . $city;
-                        }
-
                         $inDate = NativeXlsxParserService::excelDateToDate($checkIn);
                         $outDate = NativeXlsxParserService::excelDateToDate($checkOut);
-                        $nightInt = is_numeric($night) ? (int)$night : 0;
-                        $costSar = is_numeric($programCost) ? (float)$programCost : 0.00;
-                        if ($costSar > 9999999.00) $costSar = 0.00;
+                        $nightInt = is_numeric($night) ? max(0, (int) round((float) $night)) : 0;
 
+                        $cityUpper = strtoupper($cityOrHotel);
+                        $city = (stripos($cityOrHotel, 'MADINAH') !== false) ? 'MADINAH' :
+                               ((stripos($cityOrHotel, 'MAKKAH') !== false) ? 'MAKKAH' :
+                               ((stripos($cityOrHotel, 'JEDDAH') !== false) ? 'JEDDAH' :
+                               ((stripos($hotelDetail, 'MADINAH') !== false) ? 'MADINAH' : 'MAKKAH')));
+
+                        $hotelName = $hotelDetail ?: (!in_array($cityUpper, ['MADINAH', 'MAKKAH', 'JEDDAH', ''], true) ? $cityOrHotel : '');
+                        if (empty($hotelName) && $inDate === null && $outDate === null && empty($roomStr)) continue;
+                        if (empty($hotelName)) $hotelName = 'TBD Hotel ' . ucfirst(strtolower($city));
+
+                        $finalIn = $inDate ?: ($currentGroup->departure_date ? $currentGroup->departure_date->format('Y-m-d') : null);
+                        if (!$finalIn) continue;
+                        if ($outDate === null && $nightInt > 0) $outDate = date('Y-m-d', strtotime("{$finalIn} +{$nightInt} days"));
+                        $finalOut = $outDate ?: $finalIn;
+                        if ($nightInt === 0) $nightInt = max(0, (int) round((strtotime($finalOut) - strtotime($finalIn)) / 86400));
+
+                        $costSar = is_numeric($programCost) ? (float) $programCost : 0.00;
+                        if ($costSar > 9999999.00) $costSar = 0.00;
                         list($supplierId, $extractedVoucher) = $this->matchVendorAndVoucher($ket);
 
-                        $allocation = HotelAllocation::create([
-                            'group_id'                 => $currentGroup->id,
-                            'supplier_id'              => $supplierId,
-                            'hotel_name_raw'           => $hotelName,
-                            'city'                     => $city,
-                            'check_in'                 => $inDate ?: ($currentGroup->departure_date ?: date('Y-m-d')),
-                            'check_out'                => $outDate ?: ($inDate ?: date('Y-m-d')),
-                            'total_nights'             => $nightInt,
-                            'allocated_pax'            => $currentGroup->total_pax,
-                            'meals_plan'               => 'FB',
-                            'reservation_hotel_status' => 'CONFIRMED',
-                            'voucher_number'           => $extractedVoucher ?: ($ket ?: null),
-                            'total_charge_sar'         => $costSar,
-                            'remaining_due_sar'        => $costSar,
-                            'is_extension'             => $isExtend,
-                            'remarks'                  => "Sheet: {$sheetName} Row: {$rNum} | KET: {$ket}",
-                        ]);
-                        $totalAllocations++;
+                        $dupAlloc = HotelAllocation::where('group_id', $currentGroup->id)
+                            ->where('city', $city)
+                            ->whereRaw('UPPER(TRIM(hotel_name_raw)) = ?', [strtoupper(trim($hotelName))])
+                            ->whereDate('check_in', $finalIn)
+                            ->whereDate('check_out', $finalOut)
+                            ->exists();
 
-                        if (!empty($roomStr)) {
-                            $parsedRooms = $this->parseRoomString($roomStr);
-                            foreach ($parsedRooms as $pr) {
-                                HotelAllocationRoom::create([
-                                    'allocation_id' => $allocation->id,
-                                    'room_type'     => $pr['type'],
-                                    'quantity'      => $pr['qty'],
-                                    'nights'        => $nightInt ?: 1,
-                                    'notes'         => $roomStr,
-                                ]);
-                                $totalRooms++;
+                        if (!$dupAlloc) {
+                            $allocation = HotelAllocation::create([
+                                'group_id' => $currentGroup->id, 'supplier_id' => $supplierId,
+                                'hotel_name_raw' => substr(trim($hotelName), 0, 150), 'city' => $city,
+                                'check_in' => $finalIn, 'check_out' => $finalOut, 'total_nights' => $nightInt,
+                                'allocated_pax' => $currentGroup->total_pax, 'meals_plan' => 'FB',
+                                'reservation_hotel_status' => 'CONFIRMED',
+                                'voucher_number' => $extractedVoucher ?: ($ket ? substr($ket, 0, 100) : null),
+                                'total_charge_sar' => $costSar, 'remaining_due_sar' => $costSar,
+                                'is_extension' => $isExtend,
+                                'remarks' => "Sheet: {$sheetName} Row: {$rNum}" . ($ket ? " | KET: {$ket}" : ''),
+                            ]);
+                            $totalAllocations++;
+
+                            if (!empty($roomStr)) {
+                                foreach ($this->parseRoomString($roomStr) as $pr) {
+                                    HotelAllocationRoom::create([
+                                        'allocation_id' => $allocation->id, 'room_type' => $pr['type'],
+                                        'quantity' => $pr['qty'], 'nights' => $nightInt ?: 1, 'notes' => $roomStr,
+                                    ]);
+                                    $totalRooms++;
+                                }
                             }
                         }
+
+                        if (in_array($city, ['MAKKAH', 'MADINAH'], true)) {
+                            $groupCityTimeline[$currentGroup->id][] = ['city' => $city, 'check_in' => $finalIn, 'row' => $rNum];
+                        }
                     }
+                }
+
+                foreach ($groupCityTimeline as $gid => $entries) {
+                    if (isset($groupExplicitOrder[$gid])) continue;
+                    $minMakkah = null; $minMadinah = null;
+                    $firstCityRow = $entries[0]['city'] ?? 'MADINAH';
+                    foreach ($entries as $e) {
+                        if ($e['city'] === 'MAKKAH' && ($minMakkah === null || $e['check_in'] < $minMakkah)) $minMakkah = $e['check_in'];
+                        if ($e['city'] === 'MADINAH' && ($minMadinah === null || $e['check_in'] < $minMadinah)) $minMadinah = $e['check_in'];
+                    }
+                    $order = 'MADINAH_FIRST';
+                    if ($minMakkah && $minMadinah) {
+                        if ($minMakkah < $minMadinah || ($minMakkah === $minMadinah && $firstCityRow === 'MAKKAH')) $order = 'MAKKAH_FIRST';
+                    } elseif ($firstCityRow === 'MAKKAH') {
+                        $order = 'MAKKAH_FIRST';
+                    }
+                    HotelGroup::where('id', $gid)->update(['program_order' => $order]);
                 }
             }
 
@@ -268,19 +343,25 @@ class HotelExcelImportService
                     $chargeSar = (float) (is_numeric($r['S'] ?? null) ? $r['S'] : 0);
                     if ($chargeSar > 9999999.00) $chargeSar = 0;
 
-                    // Buat alokasi jika baris memiliki nama hotel valid atau tanggal check-in
+                    // Buat alokasi ledger vendor (TIDAK mencemari Tab Alokasi Grup Operasional / Tab WA)
                     if (!empty($hotelRaw) && !in_array(strtoupper($hotelRaw), ['0', '-', 'PRICE', 'CHARGE', 'REMARKS', 'TRPL', 'QUD', 'QNT', 'DBL']) && ($cinDate || $chargeSar > 0)) {
-                        $groupName = !empty($grpRaw) && !is_numeric($grpRaw) ? $grpRaw : (!empty($vouchRaw) ? "Grup " . $vouchRaw : "Grup {$sheetName} #{$rNum}");
-                        
+                        $groupName = !empty($grpRaw) && !is_numeric($grpRaw) && !HotelGroup::isLikelySyarikahName($grpRaw)
+                            ? $grpRaw
+                            : (!empty($vouchRaw) ? "Booking {$vouchRaw}" : "Ledger {$sheetName} #{$rNum}");
+                        $officeBrand = HotelGroup::detectOfficeBrand($groupName);
+                        $sourceCat = $officeBrand ? 'KANTOR' : 'AGEN';
+
                         $group = HotelGroup::firstOrCreate(
                             ['group_code' => "VEN-GRP-{$supplierId}-{$rNum}"],
                             [
-                                'group_name'      => $groupName,
-                                'source_category' => 'AGEN',
-                                'departure_date'  => $cinDate ?: date('Y-m-d'),
+                                'group_name'      => substr($groupName, 0, 150),
+                                'source_category' => $sourceCat,
+                                'office_brand'    => $officeBrand,
+                                'departure_date'  => $cinDate,
                                 'total_pax'       => ($dblQty * 2) + ($trplQty * 3) + ($quadQty * 4) + ($quintQty * 5),
                                 'season_type'     => 'umroh_reguler',
-                                'source_sheet'    => $sheetName,
+                                'source_sheet'    => trim($sheetName),
+                                'record_origin'   => 'VENDOR_LEDGER',
                             ]
                         );
 
@@ -289,14 +370,25 @@ class HotelExcelImportService
                         if ($cinDate && $coutDate && $nightInt <= 0) {
                             $nightInt = max(1, (int) round((strtotime($coutDate) - strtotime($cinDate)) / 86400));
                         }
-                        $calcOutDate = $coutDate ?: ($cinDate ? date('Y-m-d', strtotime("{$cinDate} +{$nightInt} days")) : date('Y-m-d', strtotime('+4 days')));
+                        $calcInDate = $cinDate ?: date('Y-m-d');
+                        $calcOutDate = $coutDate ?: date('Y-m-d', strtotime("{$calcInDate} +{$nightInt} days"));
+
+                        $existsVenAlloc = HotelAllocation::where('supplier_id', $supplierId)
+                            ->whereRaw('UPPER(TRIM(hotel_name_raw)) = ?', [strtoupper(trim($hotelRaw))])
+                            ->whereDate('check_in', $calcInDate)
+                            ->whereDate('check_out', $calcOutDate)
+                            ->where('total_charge_sar', $chargeSar)
+                            ->exists();
+                        if ($existsVenAlloc) {
+                            continue;
+                        }
 
                         $alloc = HotelAllocation::create([
                             'group_id'                 => $group->id,
                             'supplier_id'              => $supplierId,
                             'hotel_name_raw'           => trim($hotelRaw),
                             'city'                     => $city,
-                            'check_in'                 => $cinDate ?: date('Y-m-d'),
+                            'check_in'                 => $calcInDate,
                             'check_out'                => $calcOutDate,
                             'total_nights'             => $nightInt,
                             'allocated_pax'            => $group->total_pax,
@@ -405,10 +497,10 @@ class HotelExcelImportService
                     $type = 'DOUBLE';
                 } elseif (strpos($rawType, 'TR') !== false || strpos($rawType, 'TRIPLE') !== false || $rawType === 'T') {
                     $type = 'TRIPLE';
-                } elseif (strpos($rawType, 'QUINT') !== false || strpos($rawType, 'QNT') !== false || strpos($rawType, 'QU') !== false) {
-                    $type = 'QUINT';
                 } elseif (strpos($rawType, 'QUAD') !== false || strpos($rawType, 'QUD') !== false || $rawType === 'Q') {
                     $type = 'QUAD';
+                } elseif (strpos($rawType, 'QUINT') !== false || strpos($rawType, 'QNT') !== false || $rawType === 'QU') {
+                    $type = 'QUINT';
                 } elseif (strpos($rawType, 'BED') !== false) {
                     $type = 'BED';
                 }
@@ -488,18 +580,24 @@ class HotelExcelImportService
                         if ($chargeSar > 9999999.00) $chargeSar = 0;
 
                         if (!empty($hotelRaw) && !in_array(strtoupper($hotelRaw), ['0', '-', 'PRICE', 'CHARGE', 'REMARKS', 'TRPL', 'QUD', 'QNT', 'DBL']) && ($cinDate || $chargeSar > 0)) {
-                            $groupName = !empty($grpRaw) && !is_numeric($grpRaw) ? $grpRaw : (!empty($vouchRaw) ? "Grup " . $vouchRaw : "Grup {$brokerName} #{$rNum}");
+                            $groupName = !empty($grpRaw) && !is_numeric($grpRaw) && !HotelGroup::isLikelySyarikahName($grpRaw)
+                                ? $grpRaw
+                                : (!empty($vouchRaw) ? "Booking {$vouchRaw}" : "Ledger {$brokerName} #{$rNum}");
                             $paxTotal = ($dblQty * 2) + ($trplQty * 3) + ($quadQty * 4) + ($quintQty * 5);
+                            $officeBrand = HotelGroup::detectOfficeBrand($groupName);
+                            $sourceCat = $officeBrand ? 'KANTOR' : 'AGEN';
 
                             $group = HotelGroup::firstOrCreate(
                                 ['group_code' => "BRK-{$cleanCode}-{$rNum}"],
                                 [
-                                    'group_name'      => $groupName,
-                                    'source_category' => 'AGEN',
-                                    'departure_date'  => $cinDate ?: date('Y-m-d'),
+                                    'group_name'      => substr($groupName, 0, 150),
+                                    'source_category' => $sourceCat,
+                                    'office_brand'    => $officeBrand,
+                                    'departure_date'  => $cinDate,
                                     'total_pax'       => $paxTotal ?: 40,
                                     'season_type'     => 'umroh_reguler',
                                     'source_sheet'    => $brokerName,
+                                    'record_origin'   => 'VENDOR_LEDGER',
                                 ]
                             );
 
@@ -508,14 +606,25 @@ class HotelExcelImportService
                             if ($cinDate && $coutDate && $nightInt <= 0) {
                                 $nightInt = max(1, (int) round((strtotime($coutDate) - strtotime($cinDate)) / 86400));
                             }
-                            $calcOutDate = $coutDate ?: ($cinDate ? date('Y-m-d', strtotime("{$cinDate} +{$nightInt} days")) : date('Y-m-d', strtotime('+4 days')));
+                            $calcInDate = $cinDate ?: date('Y-m-d');
+                            $calcOutDate = $coutDate ?: date('Y-m-d', strtotime("{$calcInDate} +{$nightInt} days"));
+
+                            $existsBrkAlloc = HotelAllocation::where('supplier_id', $supplier->id)
+                                ->whereRaw('UPPER(TRIM(hotel_name_raw)) = ?', [strtoupper(trim($hotelRaw))])
+                                ->whereDate('check_in', $calcInDate)
+                                ->whereDate('check_out', $calcOutDate)
+                                ->where('total_charge_sar', $chargeSar)
+                                ->exists();
+                            if ($existsBrkAlloc) {
+                                continue;
+                            }
 
                             $alloc = HotelAllocation::create([
                                 'group_id'                 => $group->id,
                                 'supplier_id'              => $supplier->id,
                                 'hotel_name_raw'           => trim($hotelRaw),
                                 'city'                     => $city,
-                                'check_in'                 => $cinDate ?: date('Y-m-d'),
+                                'check_in'                 => $calcInDate,
                                 'check_out'                => $calcOutDate,
                                 'total_nights'             => $nightInt,
                                 'allocated_pax'            => $group->total_pax,

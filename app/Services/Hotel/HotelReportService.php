@@ -9,92 +9,116 @@ use Illuminate\Support\Facades\DB;
 
 class HotelReportService
 {
-    /**
-     * Generate Daily Check-in WhatsApp Report (Matching Email #293 & #295)
-     * Deduplicated and segregated by KANTOR vs AGEN
-     */
     public function generateDailyWhatsAppReport(string $date, ?string $city = null, ?string $sourceCategory = null): string
     {
+        return $this->generateDailyWhatsAppReportWithMeta($date, $city, $sourceCategory)['report'];
+    }
+
+    public function generateDailyWhatsAppReportWithMeta(string $date, ?string $city = null, ?string $sourceCategory = null): array
+    {
         $query = HotelAllocation::with(['group', 'rooms', 'supplier'])
-            ->whereDate('check_in', $date);
-
-        if ($city) {
-            $query->where('city', strtoupper($city));
-        }
-
-        if ($sourceCategory) {
-            $query->whereHas('group', function ($q) use ($sourceCategory) {
-                $q->where('source_category', strtoupper($sourceCategory));
+            ->whereDate('check_in', $date)
+            ->where('reservation_hotel_status', '!=', 'CANCELLED')
+            ->whereHas('group', function ($q) use ($sourceCategory) {
+                $q->whereIn('record_origin', ['SCHEDULE', 'MANUAL'])
+                  ->where('group_code', 'not like', 'VEN-GRP-%')
+                  ->where('group_code', 'not like', 'BRK-%');
+                if ($sourceCategory) {
+                    $src = strtoupper($sourceCategory);
+                    if ($src === 'KANTOR') {
+                        $q->where(function ($kq) { $kq->where('source_category', 'KANTOR')->orWhereNotNull('office_brand'); });
+                    } else {
+                        $q->where('source_category', $src);
+                    }
+                }
             });
-        }
 
-        $allocations = $query->orderBy('group_id')->get();
+        if ($city) $query->where('city', strtoupper($city));
+        $allocations = $query->orderBy('group_id')->orderBy('id')->get();
 
         if ($allocations->isEmpty()) {
             $srcLabel = $sourceCategory ? strtoupper($sourceCategory) : 'KANTOR & AGEN';
-            return "Tidak ada jadwal check-in pada tanggal " . date('d M Y', strtotime($date)) . ($city ? " di {$city}" : "") . " untuk {$srcLabel}.";
+            return [
+                'report' => "Tidak ada jadwal check-in pada tanggal " . date('d M Y', strtotime($date)) . ($city ? " di {$city}" : "") . " untuk {$srcLabel}.",
+                'groups_meta' => [], 'total_groups' => 0, 'total_allocations' => 0,
+            ];
         }
 
-        // Deduplikasi: hindari double report jika ada alokasi identik
-        $uniqueAllocations = $allocations->unique(function ($item) {
-            return $item->group_id . '_' . strtoupper(trim($item->hotel_name_raw)) . '_' . $item->check_in . '_' . $item->check_out;
-        });
+        $seen = [];
+        $uniqueAllocations = collect();
+        foreach ($allocations as $item) {
+            $key = implode('|', [
+                strtoupper(trim((string) ($item->group->group_name ?? ''))),
+                ($item->group && $item->group->departure_date) ? $item->group->departure_date->format('Y-m-d') : '',
+                strtoupper((string) $item->city),
+                strtoupper(trim((string) $item->hotel_name_raw)),
+                $item->check_in ? $item->check_in->format('Y-m-d') : '',
+                $item->check_out ? $item->check_out->format('Y-m-d') : '',
+            ]);
+            if (isset($seen[$key])) continue;
+            $seen[$key] = true;
+            $uniqueAllocations->push($item);
+        }
 
         $dateFormatted = strtoupper(date('j M', strtotime($date)));
         $cityText = $city ? strtoupper($city) : 'MADINAH & MAKKAH';
         $srcText = $sourceCategory ? strtoupper($sourceCategory) : 'KANTOR & AGEN';
 
-        $lines = [];
-        $lines[] = "GRUP CHECK IN {$dateFormatted} {$cityText} -- {$srcText}";
-        $lines[] = "";
-
-        // Group by group_id
+        $lines = ["GRUP CHECK IN {$dateFormatted} {$cityText} -- {$srcText}", ""];
         $grouped = $uniqueAllocations->groupBy('group_id');
         $groupCount = count($grouped);
+        $groupsMeta = [];
         $i = 0;
 
         foreach ($grouped as $groupId => $items) {
-            $first = $items->first();
-            $grp = $first->group;
-
+            $grp = $items->first()->group;
             $gName = $grp ? $grp->group_name : 'GRUP';
-            $dur = $grp && $grp->duration_days ? $grp->duration_days : '';
+            $dur = ($grp && $grp->duration_days) ? $grp->duration_days : '';
             $pax = $grp ? $grp->total_pax : 0;
+            $brandMeta = $grp ? $grp->brand_meta : null;
 
-            $durText = $dur ? " {$dur}" : "";
-            $lines[] = "{$dateFormatted} {$gName}{$durText} -- {$pax}PAX";
+            $brandTag = $brandMeta ? "{$brandMeta['emoji']} [{$brandMeta['label']} - {$brandMeta['color_name']}] " : '';
+            $lines[] = "{$brandTag}{$dateFormatted} {$gName}" . ($dur ? " {$dur}" : '') . " -- {$pax}PAX";
 
+            $allocList = [];
             foreach ($items as $alloc) {
-                $vCode = $alloc->voucher_number ? "CONF-{$alloc->voucher_number}" : ($alloc->supplier ? $alloc->supplier->name : 'CONF-HOTEL');
+                $vCode = $alloc->voucher_number
+                    ? (stripos($alloc->voucher_number, 'CONF') === 0 ? $alloc->voucher_number : "CONF-{$alloc->voucher_number}")
+                    : ($alloc->supplier ? $alloc->supplier->name : 'CONF-HOTEL');
                 $hName = $alloc->hotel_name_raw ?: 'HOTEL';
                 $inFmt = strtoupper(date('j M', strtotime($alloc->check_in)));
                 $outFmt = strtoupper(date('j M', strtotime($alloc->check_out)));
 
-                // Room string
                 $roomParts = [];
-                foreach ($alloc->rooms as $r) {
-                    $roomParts[] = "{$r->quantity} {$r->room_type}";
-                }
-                $roomText = !empty($roomParts) ? implode(', ', $roomParts) : ($alloc->remarks ?: '10 QUAD');
-
-                $paxSplitText = ($items->count() > 1 && $alloc->allocated_pax > 0) ? " ({$alloc->allocated_pax}PAX)" : '';
+                foreach ($alloc->rooms as $r) $roomParts[] = "{$r->quantity} {$r->room_type}";
+                $roomText = !empty($roomParts) ? implode(', ', $roomParts) : '-';
+                $paxSplit = ($items->count() > 1 && $alloc->allocated_pax > 0) ? " ({$alloc->allocated_pax}PAX)" : '';
 
                 $lines[] = $vCode;
-                $lines[] = "🏨 {$hName}{$paxSplitText}";
+                $lines[] = "🏨 [{$alloc->city}] {$hName}{$paxSplit}";
                 $lines[] = "IN {$inFmt} - {$outFmt}";
                 $lines[] = $roomText;
                 $lines[] = "";
+
+                $allocList[] = [
+                    'city' => $alloc->city, 'hotel' => $hName, 'rooms' => $roomText, 'voucher' => $vCode,
+                    'check_in' => $alloc->check_in ? $alloc->check_in->format('Y-m-d') : null,
+                    'check_out' => $alloc->check_out ? $alloc->check_out->format('Y-m-d') : null,
+                ];
             }
 
-            $i++;
-            if ($i < $groupCount) {
-                $lines[] = "--------------------";
-            }
+            $groupsMeta[] = [
+                'group_id' => $groupId, 'group_name' => $gName, 'duration_days' => $dur, 'total_pax' => $pax,
+                'source_category' => $grp ? $grp->source_category : 'AGEN',
+                'office_brand' => $grp ? $grp->office_brand : null, 'brand_meta' => $brandMeta,
+                'departure_date' => ($grp && $grp->departure_date) ? $grp->departure_date->format('Y-m-d') : null,
+                'allocations' => $allocList,
+            ];
+            if (++$i < $groupCount) $lines[] = "--------------------";
         }
 
         $lines[] = "==============";
-        return implode("
-", $lines);
+        return ['report' => implode("\n", $lines), 'groups_meta' => $groupsMeta, 'total_groups' => $groupCount, 'total_allocations' => $uniqueAllocations->count()];
     }
 
     /**

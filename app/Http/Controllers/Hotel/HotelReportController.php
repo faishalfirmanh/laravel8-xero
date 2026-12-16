@@ -28,13 +28,16 @@ class HotelReportController extends Controller
         $city = $request->get('city'); // MADINAH or MAKKAH
         $source = $request->get('source'); // KANTOR or AGEN
 
-        $text = $this->reportService->generateDailyWhatsAppReport($date, $city, $source);
+        $res = $this->reportService->generateDailyWhatsAppReportWithMeta($date, $city, $source);
 
         return $this->success([
-            'date'   => $date,
-            'city'   => $city,
-            'source' => $source,
-            'report' => $text,
+            'date'              => $date,
+            'city'              => $city,
+            'source'            => $source,
+            'report'            => $res['report'],
+            'groups_meta'       => $res['groups_meta'],
+            'total_groups'      => $res['total_groups'],
+            'total_allocations' => $res['total_allocations'],
         ], 'Laporan WhatsApp harian berhasil dihasilkan');
     }
 
