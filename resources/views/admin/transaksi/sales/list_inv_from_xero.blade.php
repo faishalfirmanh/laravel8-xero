@@ -1371,7 +1371,7 @@
                         <table class="line-items-table" id="lineItemsTable">
                             <colgroup>
                                 <col style="width:28px;">      {{-- drag --}}
-                                <col style="width:200px;">     {{-- Item --}}
+                                <col style="width:400px;">     {{-- Item --}}
                                 <col style="width:180px;">     {{-- Desc --}}
                                 <col style="width:62px;">      {{-- Qty --}}
                                 <col style="width:140px;">     {{-- Price --}}
@@ -4425,7 +4425,7 @@ function buildRow() {
                     name="desc[]" placeholder="(otomatis dari item)" required> --}}
         </td>
         <td>
-            <input type="number" class="form-control qty-input"
+            <input type="text" class="form-control qty-input"
                    name="qty[]" min="0" value="0" style="text-align:right;">
         </td>
         <td>
