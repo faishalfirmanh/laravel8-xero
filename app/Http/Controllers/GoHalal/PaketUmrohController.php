@@ -5,6 +5,7 @@ namespace App\Http\Controllers\GoHalal;
 use App\Http\Controllers\Controller;
 
 
+use App\Http\Repository\MasterData\PaketUmrohRepo;
 use App\Http\Repository\MasterData\TrackingRepo;
 use App\Models\GoHalal\PaketUmroh;
 use App\Models\ItemsPaketAllFromXero;
@@ -19,20 +20,24 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Validator as Validator2;
 use Intervention\Image\Facades\Image;
 use App\Services\HalalGoService;
+use Carbon\Carbon;
 
 class PaketUmrohController extends Controller
 {
     use ApiResponse;
 
-    protected $global, $repo_tracking;
+    protected $global, $repo_tracking, $repo;
     public function __construct(
         GlobalService $global,
-        TrackingRepo $repo_tracking
+        TrackingRepo $repo_tracking,
+        PaketUmrohRepo $repo
     ) {
         $this->global = $global;
         $this->repo_tracking = $repo_tracking;
+        $this->repo = $repo;
     }
 
     const TIPE = ['Umroh', 'Haji', 'Umroh Plus'];
@@ -63,6 +68,13 @@ class PaketUmrohController extends Controller
         return view('admin.master.paket_umroh');
     }
 
+
+    private function hitungKedatangan($tglBerangkat, $jumlahHari): string
+    {
+        return Carbon::parse($tglBerangkat)
+            ->addDays((int) $jumlahHari)
+            ->toDateString(); // Y-m-d
+    }
 
     private function cariCoaByTravel($travelId): Coa
     {
@@ -114,6 +126,120 @@ class PaketUmrohController extends Controller
             'travel' => TravelName::orderBy('name')->get(['id', 'name']),
             'hotels' => $hotels,
         ]);
+    }
+
+
+    private function tahunHijriah($date): ?int
+    {
+        if (!class_exists(\IntlDateFormatter::class)) {
+            return null;
+        }
+
+        $fmt = new \IntlDateFormatter(
+            'en_US@calendar=islamic-civil',
+            \IntlDateFormatter::NONE,
+            \IntlDateFormatter::NONE,
+            'UTC',
+            \IntlDateFormatter::TRADITIONAL,
+            'y'
+        );
+
+        $y = $fmt->format(Carbon::parse($date)->timestamp);
+
+        return $y === false ? null : (int) $y;
+    }
+
+    public function getDataPaket(Request $request)
+    {
+        // type & status boleh huruf besar/kecil
+        foreach (['type', 'status'] as $k) {
+            if ($request->filled($k)) {
+                $request->merge([$k => strtolower($request->input($k))]);
+            }
+        }
+
+        $validator = Validator::make($request->all(), [
+            'page' => 'nullable|integer|min:1',
+            'limit' => 'nullable|integer|min:1|max:50',
+            'type' => 'required|in:umroh,haji',
+            'status' => 'nullable|in:open,full,closed',
+            'keyword' => 'nullable|string|max:100',
+            'departure_date' => 'nullable|date_format:Y-m-d',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error($validator->errors()->first(), 422);
+        }
+
+        $today = Carbon::today()->toDateString();
+
+        $paginator = $this->repo->getPublicPaginate(
+            $request->only(['type', 'status', 'keyword', 'departure_date']),
+            (int) $request->input('limit', 5),
+            (int) $request->input('page', 1)
+        );
+
+        $paginator->getCollection()->transform(fn($p) => $this->formatPaket($p, $today));
+
+        return $this->autoResponse($paginator);
+    }
+
+    private function formatPaket($p, string $today): array
+    {
+        $rank = ['madinah' => 0, 'makkah' => 1];
+
+        $hotels = $p->hotels
+            ->sortBy(fn($h) => $rank[strtolower((string) $h->kota)] ?? 2)
+            ->values()
+            ->map(fn($h) => [
+                'city' => $h->kota,
+                'name' => $h->nama_hotel,
+                'star' => $h->bintang !== null ? (int) $h->bintang : null,
+                'nights' => (int) $h->night,
+                'distance' => $h->jarak,
+            ])
+            ->all();
+
+        return [
+            'id' => $p->random_uuid_paket,
+            'name' => $p->nama_paket,
+            'departure_date' => Carbon::parse($p->tgl_berangkat)->toDateString(),
+            'return_date' => Carbon::parse($p->tgl_kedatangan)->toDateString(),
+            'duration_days' => $p->jumlah_hari,
+            "airline" => $p->maskapai,
+            'seats_total' => $p->max_slot,
+            'seat_left' => $p->available_slot,
+            'seat_fill' => $p->filled_slot,
+            'price' => $p->hrgquad,
+            'hotels' => $hotels,
+            'prices' => [
+                ['pax' => 4, 'price' => $this->angka($p->hrgquad)],
+                ['pax' => 3, 'price' => $this->angka($p->hrgtriple)],
+                ['pax' => 2, 'price' => $this->angka($p->hrgdouble)],
+            ],
+            'currency' => $p->currency_code ?: 'IDR',
+            'down_payment' => null, // belum ada kolomnya di paket_umrohs
+            'seats_left' => max(0, (int) $p->available_slot),
+            'status' => $this->statusPaket($p, $today),
+            'updated_at' => $p->updated_at ? $p->updated_at->toIso8601String() : null,
+        ];
+    }
+
+    private function statusPaket($p, string $today): string
+    {
+        if (Carbon::parse($p->tgl_berangkat)->toDateString() < $today) {
+            return 'closed';
+        }
+
+        return (int) $p->available_slot > 0 ? 'open' : 'full';
+    }
+
+    // 12000000.00 -> 12000000 (integer), desimal sungguhan tetap float
+    private function angka($v)
+    {
+        $n = (float) $v;
+
+        return floor($n) == $n ? (int) $n : $n;
     }
 
     // GET /api/paket-umroh?tipe=&travel=&keyword=&per_page=
@@ -547,7 +673,9 @@ class PaketUmrohController extends Controller
             'hotels' => 'nullable|array',
             'hotels.*.idhotelmitra' => 'required|integer|exists:hotels,id',
             'hotels.*.night' => 'required|integer|min:1',
-            'va_number' => 'nullable|string'
+            'va_number' => 'nullable|string',
+            'currency_code' => 'nullable|string|max:20',
+            'nominal_currency' => 'nullable|numeric|gt:0',
         ];
     }
 
@@ -649,7 +777,12 @@ class PaketUmrohController extends Controller
             'filled_slot' => $request->filled_slot,
             'fasilitas_tambahan' => $request->fasilitas_tambahan,
             'is_posting' => $request->is_posting ? true : false,
-            'is_internal' => $request->is_internal ? true : false
+            'is_internal' => $request->is_internal ? true : false,
+            'tgl_kedatangan' => $this->hitungKedatangan($request->tgl_berangkat, $request->jumlah_hari),
+            'currency_code' => strtoupper($request->input('currency_code') ?: ($existing->currency_code ?? 'IDR')),
+            'nominal_currency' => $request->filled('nominal_currency')
+                ? $request->nominal_currency
+                : ($existing->nominal_currency ?? 1),
         ];
 
         if ($request->hasFile('imgpaketumroh')) {

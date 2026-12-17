@@ -135,6 +135,42 @@
     color: #aaa !important;
     font-size: 0.875rem !important;
 }
+/**/
+/* Select2 mata uang (ukuran form-control normal) */
+.currency-wrap .select2-container { width: 100% !important; }
+
+.currency-wrap .select2-container--bootstrap4 .select2-selection--single {
+    height: calc(1.5em + 0.75rem + 2px) !important;
+    display: flex !important;
+    align-items: center !important;
+    position: relative !important;
+    padding: 0 !important;
+    border: 1px solid #ced4da !important;
+    border-radius: 0.25rem !important;
+    background-color: #fff !important;
+}
+.currency-wrap .select2-selection__rendered {
+    display: block !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 1.5 !important;
+    padding-left: 0.75rem !important;
+    padding-right: 2rem !important;
+    color: #495057 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+.currency-wrap .select2-selection__arrow {
+    position: absolute !important;
+    right: 0.4rem !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    height: auto !important;
+}
+.currency-wrap .select2-selection__placeholder {
+    color: #aaa !important;
+}
 </style>
 @section('content')
 <div class="card shadow mb-5">
@@ -313,6 +349,17 @@
                     </div>
 
                     <div class="form-row">
+                        <div class="form-row">
+                            <div class="form-group col-md-3 currency-wrap">
+                                <label class="small font-weight-bold">Mata Uang <span class="text-danger">*</span></label>
+                                <select class="form-control" name="currency_code" id="currency_code" required></select>
+                            </div>
+                            <div class="form-group col-md-3">
+                                <label class="small font-weight-bold">Kurs (Rp)</label>
+                                <input type="text" class="form-control" name="nominal_currency" id="nominal_currency"
+                                    value="1">
+                            </div>
+                        </div>
                         <div class="form-group col-md-2">
                             <label class="small font-weight-bold">Harga Infant</label>
                             <input type="number" class="form-control" name="hrginfant" min="0" step="0.01">
@@ -667,8 +714,10 @@ const paketRoutes = {
     options        : "{{ route('paket-umroh.options') }}",
     saveMasterHotel: "{{ route('saveMasterHotel') }}",
     updateItenari  : "{{ route('update-file-itenary', ['id' => '__ID__']) }}", 
+    currency: "{{ route('get_all_currency') }}",
 };
 
+const PUBLIC_KEY = @json(config('services.public_middleware_key'));
 // ── Download tabel sebagai gambar HD ──
 // ── Download tabel sebagai gambar HD ──
 $('#btnDownloadImg').on('click', async function () {
@@ -1005,6 +1054,7 @@ function resetForm() {
 
 function fillForm(p) {
     resetForm();
+    setCurrency(p.currency_code || 'IDR', p.nominal_currency ?? 1);
 
     $('#paket_id').val(p.id);
 
@@ -1206,6 +1256,77 @@ function initHotelSelect2($sel) {
         },
     });
 }
+
+
+// ── Mata uang (m_currency) ──
+function setCurrency(code, nominal) {
+    const $sel = $('#currency_code');
+    $sel.empty().append(new Option(code, code, true, true)).trigger('change');
+    $('#nominal_currency').val(Number(nominal));
+}
+
+function initCurrencySelect2() {
+    const $el = $('#currency_code');
+    if ($el.hasClass('select2-hidden-accessible')) {
+        $el.select2('destroy');
+    }
+
+    $el.select2({
+        theme: 'bootstrap4',
+        width: '100%',
+        dropdownParent: $('#modalPaket'),
+        placeholder: '-- Pilih Mata Uang --',
+        language: {
+            searching: () => 'Mencari...',
+            noResults: () => 'Mata uang tidak ditemukan',
+        },
+        ajax: {
+            url: paketRoutes.currency,
+            dataType: 'json',
+            delay: 300,
+            cache: false,
+            data: params => {
+                const q = { page: params.page || 1, limit: 5, key:PUBLIC_KEY };
+                if (params.term) q.keyword = params.term;
+                return q;
+            },
+            transport: function (params, success, failure) {
+                const req = $.ajax({
+                    url: params.url,
+                    data: params.data,
+                    dataType: 'json',
+                    headers: { 'Authorization': 'Bearer ' + token() },
+                });
+                req.then(success);
+                req.fail(failure);
+                return req;
+            },
+            processResults: function (response) {
+                const d = response.data || {};
+                const rows = Array.isArray(d) ? d : (d.data || []);
+
+                return {
+                    results: rows.map(r => ({
+                        id: r.code_curr,
+                        text: r.code_curr,
+                        nominal: r.nominal_currency,
+                    })),
+                    pagination: {
+                        more: !Array.isArray(d) && d.current_page < d.last_page,
+                    },
+                };
+            },
+        },
+    });
+}
+
+// Saat dipilih, nominal terisi otomatis dari master
+$('#currency_code').on('select2:select', function (e) {
+    const n = e.params.data.nominal;
+    $('#nominal_currency').val(n != null ? Number(n) : 1);
+});
+
+setCurrency('IDR', 1);  
 
 function addHotelRow(d = {}) {
     const i = hotelIdx++;
@@ -1730,6 +1851,7 @@ $('#formItenari').on('submit', async function (e) {
 $(async function () {
     await loadOptions();
     loadPaket(1);
+      initCurrencySelect2();
 });
 </script>
 @endpush

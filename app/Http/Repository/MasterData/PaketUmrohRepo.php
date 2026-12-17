@@ -8,6 +8,7 @@ use App\Models\GoHalal\PaketUmroh;
 
 
 use DB;
+use Illuminate\Support\Carbon;
 
 class PaketUmrohRepo extends BaseRepository
 {
@@ -18,4 +19,38 @@ class PaketUmrohRepo extends BaseRepository
         $this->model = $model;
     }
 
+
+    public function getPublicPaginate(array $filter, int $limit, int $page)
+    {
+        $today = Carbon::today()->toDateString();
+
+        $query = $this->model->newQuery()
+            ->with(['hotels:id,paket_umroh_id,kota,nama_hotel,jarak,bintang,night'])
+            // ->where('is_posting', 1)      // draft tidak tampil di publik
+            // ->where('is_internal', 0)     // harga umum, bukan harga agent
+            ->whereRaw('UPPER(tipe) = ?', [strtoupper($filter['type'])])
+            ->when(!empty($filter['keyword']), fn($q) => $q->where('nama_paket', 'like', '%' . $filter['keyword'] . '%'))
+            ->when(!empty($filter['departure_date']), fn($q) => $q->whereDate('tgl_berangkat', $filter['departure_date']))
+            ->orderBy('tgl_berangkat')
+            ->orderBy('id');
+
+        switch ($filter['status'] ?? null) {
+            case 'open':
+                $query->where('tgl_berangkat', '>=', $today)->where('available_slot', '>', 0);
+                break;
+            case 'full':
+                $query->where('tgl_berangkat', '>=', $today)->where('available_slot', '<=', 0);
+                break;
+            case 'closed':
+                $query->where('tgl_berangkat', '<', $today);
+                break;
+            default:
+                // Tanpa status: sembunyikan closed, KECUALI tanggal diminta eksplisit
+                if (empty($filter['departure_date'])) {
+                    $query->where('tgl_berangkat', '>=', $today);
+                }
+        }
+
+        return $query->paginate($limit, ['*'], 'page', $page);
+    }
 }

@@ -52,4 +52,6 @@ return [
         'ca_bundle' => env('HALAL_CA_BUNDLE'),
         'callback_token' => env('HALALGO_CALLBACK_TOKEN'),
     ],
+
+    'public_middleware_key' => env('KEY_PUBLIC_MIDDLEWARE')
 ];

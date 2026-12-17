@@ -220,6 +220,12 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
         Route::post('kirim-kuitansi', [BootController::class, 'kirimKuitansi'])->name('send_kuitansi');
     });
 
+    Route::prefix('v1/external')->group(function () {
+        Route::get('paket', [PaketUmrohController::class, 'getDataPaket'])->name('paket_public');
+    });
+
+    //external
+    Route::get('getAllConfig', [ConfigCurrencyApiController::class, 'getAllPaginate'])->name('get_all_currency');
 });
 
 Route::get('get_curr_local', [InvXeroController::class, 'getCurr'])->name('get_curr_local');
@@ -248,7 +254,7 @@ Route::prefix("xero")->group(function () {
     Route::get('/bank-accounts/{accountId}/transaction', [BankSyncTransController::class, 'receivedTransactions']);//BankSyncTransController,//BankController
 
     Route::get('tes-download', [XeroDownloadInvoiceController::class, 'testXeroExport'])->name('download-inv-export');
-     Route::get('search_user', [UserController::class, 'searchUserSelect'])->name('search-user-select2');
+    Route::get('search_user', [UserController::class, 'searchUserSelect'])->name('search-user-select2');
 });
 
 Route::get('status-job/{jobId}', [InvoiceXeroLocalController::class, 'getSyncStatus'])->name('cek-sync-job-inv-xero');
