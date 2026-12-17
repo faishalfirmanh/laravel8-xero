@@ -1,0 +1,24 @@
+/* Supplemental rich-card styles layered cleanly over visa_chat.css */
+.rich-card { margin-top: 6px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 9px; font-size: 12px; width: 100%; overflow-x: auto; }
+.rich-header { display: flex; justify-content: space-between; align-items: center; gap: 6px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; margin-bottom: 6px; }
+.rich-title { font-weight: 700; color: #075e54; font-size: 12.5px; }
+.price-hero { background: linear-gradient(135deg, #075e54, #128c7e); color: #fff; border-radius: 8px; padding: 8px 10px; margin: 6px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.price-hero .val { font-size: 17px; font-weight: 800; }
+.mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 5px 0; }
+.mini-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 7px; }
+.mini-box .lbl { font-size: 10px; color: #64748b; }
+.mini-box .v { font-weight: 700; font-size: 11.5px; color: #0f172a; }
+.data-table { width: 100%; border-collapse: collapse; margin-top: 5px; font-size: 11px; }
+.data-table th, .data-table td { border: 1px solid #e2e8f0; padding: 4px 6px; text-align: left; }
+.data-table th { background: #e2e8f0; font-weight: 700; }
+.status-tag { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; }
+.st-ok { background: #dcfce7; color: #166534; }
+.st-warn { background: #fef3c7; color: #92400e; }
+.st-info { background: #dbeafe; color: #1e40af; }
+.st-bad { background: #fee2e2; color: #991b1b; }
+.card-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
+.btn-outline { background: #fff; color: #075e54; border: 1px solid #075e54; padding: 4px 8px; border-radius: 7px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.btn-outline:hover { background: #075e54; color: #fff; }
+.wa-pre { background: #0f172a; color: #e2e8f0; border-radius: 7px; padding: 8px; font-family: ui-monospace, monospace; font-size: 11px; white-space: pre-wrap; max-height: 220px; overflow-y: auto; margin-top: 5px; }
+.toast-pop { position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 7px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 1080; }
+.toast-pop.show { opacity: 1; }

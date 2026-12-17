@@ -62,11 +62,28 @@ class PaketUmrohController extends Controller
         'rihlah' => 4610,
         'taj' => 4620,   // cocok untuk "tajali" maupun "tajalli"
         'antrav' => 4630,
+         'el quba' => 6033
     ];
     public function view()
     {
         return view('admin.master.paket_umroh');
     }
+    
+    
+    /** Uppercase hanya field teks. URL file harus tetap persis seperti nama file di disk. */
+private function upperText(array $data): array
+{
+    $skip = ['imgpaketumroh', 'itinerary'];
+
+    foreach ($data as $key => $value) {
+        if (in_array($key, $skip, true) || !is_string($value)) {
+            continue; // URL file, angka, boolean, null dibiarkan
+        }
+        $data[$key] = mb_strtoupper($value);
+    }
+
+    return $data;
+}
 
 
     private function hitungKedatangan($tglBerangkat, $jumlahHari): string
@@ -75,6 +92,23 @@ class PaketUmrohController extends Controller
             ->addDays((int) $jumlahHari)
             ->toDateString(); // Y-m-d
     }
+    
+    private function uppercaseTextFields(array $data): array
+{
+    // sesuaikan dengan nama kolom gambar/file di payload() Anda
+    $skip = ['gambar', 'image', 'foto', 'brosur', 'thumbnail', 'file', 'url', 'path'];
+
+    foreach ($data as $key => $value) {
+        if (!is_string($value)) {
+            continue; // angka, null, array, boolean dibiarkan
+        }
+        $isFileKey = collect($skip)->contains(fn ($s) => str_contains(strtolower($key), $s));
+        if (!$isFileKey) {
+            $data[$key] = strtoupper($value);
+        }
+    }
+    return $data;
+}
 
     private function cariCoaByTravel($travelId): Coa
     {
@@ -355,7 +389,8 @@ class PaketUmrohController extends Controller
 
         DB::beginTransaction();
         try {
-            $data = array_map('strtoupper', $this->payload($request));//$this->payload($request);
+            //$data = array_map('strtoupper', $this->payload($request));//$this->payload($request);
+            $data = $this->upperText($this->payload($request));
             $data['created_by'] = $request->user_login->id;
             $data['va_number'] = $request->va_number;
             $data['maskapai'] = strtoupper($request->maskapai);
@@ -515,7 +550,8 @@ class PaketUmrohController extends Controller
 
         DB::beginTransaction();
         try {
-            $data = $this->payload($request, $paket);
+            //$data = $this->payload($request, $paket);
+            $data = $this->upperText($this->payload($request, $paket));
             $data['va_number'] = $request->va_number;
             $data['maskapai'] = strtoupper($request->maskapai);
             $data['keberangkatan'] = strtoupper($request->keberangkatan);

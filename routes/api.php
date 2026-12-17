@@ -210,10 +210,13 @@ Route::prefix('public')->middleware(PublicKey::class)->group(function () {
         Route::get('paket/{id}/detail', [PublicVoiceDetailApiController::class, 'getPaketDetail']);
     });
     Route::prefix('detail')->group(function () {
-        Route::get('invoice/{invoiceId}', [PublicVoiceDetailApiController::class, 'getInvoiceDetail']);
+        Route::get('invoice/{invoiceId?}', [PublicVoiceDetailApiController::class, 'getInvoiceDetail']);
     });
     Route::prefix('voice')->group(function () {
         Route::get('realtime-context', [PublicVoiceDetailApiController::class, 'getVoiceRealtimeContext']);
+    });
+    Route::prefix('pivot')->group(function () {
+        Route::get('matrix', [PublicVoiceDetailApiController::class, 'getPivotMatrix']);
     });
     Route::prefix('boot')->group(function () {
         Route::get('notif-tagihan', [BootController::class, 'cekNotifPelunasan'])->name('cek_tagihan');//INV = Hari ini dan status belum paid
@@ -1045,3 +1048,59 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
     Route::post('/import/finance', [HotelImportController::class, 'importFinance']);
     Route::post('/import/segment', [HotelImportController::class, 'importSegment']);
 });
+
+// =========================================================================
+// WEB CHATBOT API (B2B REQUEST PAKET, HOTEL SYSTEM, TICKET ONLY)
+// =========================================================================
+Route::prefix('chat')->group(function () {
+    Route::get('/admin/run-migrate/{token}', [\App\Http\Controllers\Chat\WebChatController::class, 'runMigrate']);
+    Route::get('/admin/import-excel/{token}', [\App\Http\Controllers\Chat\WebChatController::class, 'importExcel']);
+    Route::get('/admin/verify-formula/{token}', [\App\Http\Controllers\Chat\WebChatController::class, 'verifyFormulaAccuracy']);
+
+    Route::post('/b2b/calculate', [\App\Http\Controllers\Chat\WebChatController::class, 'quickCalculateB2b']);
+    Route::post('/b2b/save-request', [\App\Http\Controllers\Chat\WebChatController::class, 'saveB2bRequest']);
+
+    Route::get('/{channel}/meta', [\App\Http\Controllers\Chat\WebChatController::class, 'getMeta']);
+    Route::get('/{channel}/history', [\App\Http\Controllers\Chat\WebChatController::class, 'getHistory']);
+    Route::get('/{channel}/poll', [\App\Http\Controllers\Chat\WebChatController::class, 'pollMessages']);
+    Route::post('/{channel}/send', [\App\Http\Controllers\Chat\WebChatController::class, 'sendMessage']);
+});
+
+// Multi-Chat Admin API for B2B, Hotel, Ticket Only
+Route::prefix('v1/admin/chat/{channel}')->group(function () {
+    Route::get('/sessions', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'listSessions']);
+    Route::get('/sessions/{sessionToken}/messages', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'getSessionMessages']);
+    Route::post('/sessions/{sessionToken}/reply', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'sendAdminReply']);
+    Route::post('/sessions/{sessionToken}/takeover', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'toggleTakeover']);
+    Route::post('/sessions/{sessionToken}/status', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'updateSessionStatus']);
+    Route::post('/demo-session', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'createDemoSession']);
+    Route::get('/manage', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'getManageData']);
+    Route::post('/manage', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'saveManageData']);
+    Route::delete('/manage/{id}', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'deleteManageItem']);
+});
+
+// =========================================================================
+// VISA UMROH CHATBOT API & MULTI-CHAT ADMIN WORKSPACE (EMAIL #357)
+// =========================================================================
+Route::prefix('v1/chat/visa')->group(function () {
+    Route::post('/session', [\App\Http\Controllers\Chat\VisaChatPublicController::class, 'startSession']);
+    Route::post('/message', [\App\Http\Controllers\Chat\VisaChatPublicController::class, 'sendMessage']);
+    Route::get('/poll', [\App\Http\Controllers\Chat\VisaChatPublicController::class, 'pollMessages']);
+    Route::post('/calculate', [\App\Http\Controllers\Chat\VisaChatPublicController::class, 'calculate']);
+    Route::post('/lead', [\App\Http\Controllers\Chat\VisaChatPublicController::class, 'submitLead']);
+});
+
+Route::prefix('v1/admin/visa-bot')->group(function () {
+    Route::get('/sessions', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'listSessions']);
+    Route::get('/sessions/{sessionToken}/messages', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'getSessionMessages']);
+    Route::post('/sessions/{sessionToken}/reply', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'sendAdminReply']);
+    Route::post('/sessions/{sessionToken}/takeover', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'toggleTakeover']);
+    Route::post('/sessions/{sessionToken}/status', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'updateInquiryStatus']);
+    Route::post('/demo-session', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'createDemoSession']);
+    Route::get('/settings', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'getSettings']);
+    Route::post('/settings', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'saveSettings']);
+    Route::delete('/bus-tiers/{id}', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'deleteBusTier']);
+    Route::get('/broadcast-promo', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'getBroadcastPromo']);
+});
+
+Route::post('/v1/webhook/fonnte/visa', [\App\Http\Controllers\Chat\FonnteVisaWebhookController::class, 'handleWebhook']);

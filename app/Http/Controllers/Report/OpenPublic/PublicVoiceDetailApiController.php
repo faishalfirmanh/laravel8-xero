@@ -512,6 +512,66 @@ class PublicVoiceDetailApiController extends Controller
             [$dateFrom, $dateTo] = $this->resolvePeriodDates($request);
         }
 
+        $page = max((int) $request->input('page', 1), 1);
+        $limit = min(max((int) $request->input('limit', 20), 1), 100);
+
+        // Fast path tanpa keyword: paginate di transaction_all_coas dulu, lalu JOIN detail pada 1 halaman saja (<300ms untuk 1 tahun penuh)
+        if (!$request->filled('keyword')) {
+            $baseQ = DB::table('transaction_all_coas as t')
+                ->join('coas as c', 'c.id', '=', 't.uuid_coa')
+                ->whereIn('c.account_type', ['REVENUE', 'DIRECTCOSTS', 'OTHERINCOME', 'EXPENSE']);
+
+            if ($uuidTrack !== '') {
+                $u1 = DB::table('item_detail_invoices')->select('uuid_detail_inv as uuid_detail')->where('paket_tracking_uuid', $uuidTrack);
+                $u2 = DB::table('d_bills')->select('uuid_detail')->where('paket_tracking_uuid', $uuidTrack);
+                $u3 = DB::table('transaction_bank_trans_d_s')->select('uuid_detail_trans_bank as uuid_detail')->where('paket_tracking_uuid', $uuidTrack);
+                $baseQ->joinSub($u1->union($u2)->union($u3), 'f', 'f.uuid_detail', '=', 't.uuid_detail');
+            }
+            if ($dateFrom !== null && $dateTo !== null) {
+                $start = Carbon::parse($dateFrom)->startOfDay()->toDateTimeString();
+                $endExclusive = Carbon::parse($dateTo)->addDay()->startOfDay()->toDateTimeString();
+                $baseQ->where('t.date_transaction', '>=', $start)->where('t.date_transaction', '<', $endExclusive);
+            }
+            if ($request->filled('coa_id')) $baseQ->where('c.id', (int) $request->input('coa_id'));
+            if ($request->filled('coa_code')) $baseQ->where('c.code', trim((string) $request->input('coa_code')));
+            if ($request->filled('account_type')) $baseQ->where('c.account_type', $request->input('account_type'));
+
+            $total = (clone $baseQ)->count();
+            $pageIds = (clone $baseQ)->orderByDesc('t.date_transaction')->orderByDesc('t.id')->forPage($page, $limit)->pluck('t.id')->all();
+            if (empty($pageIds)) {
+                return $this->autoResponse(new LengthAwarePaginator([], $total, $limit, $page));
+            }
+            $rows = DB::table('transaction_all_coas as t')
+                ->join('coas as c', 'c.id', '=', 't.uuid_coa')
+                ->leftJoin('item_detail_invoices as idi', 'idi.uuid_detail_inv', '=', 't.uuid_detail')
+                ->leftJoin('invoices_all_from_xeros as inv', 'inv.id', '=', 'idi.parent_inv_id')
+                ->leftJoin('d_bills as db', 'db.uuid_detail', '=', 't.uuid_detail')
+                ->leftJoin('p_bills as pb', 'pb.id', '=', 'db.bills_parent_id')
+                ->leftJoin('data_jamaah_xeros as jp', 'jp.id', '=', 'pb.uuid_from')
+                ->leftJoin('transaction_bank_trans_d_s as btd', 'btd.uuid_detail_trans_bank', '=', 't.uuid_detail')
+                ->leftJoin('transaction_bank_trans_p_s as btp', 'btp.id', '=', 'btd.trans_bank_parent_id')
+                ->leftJoin('data_jamaah_xeros as jb', 'jb.id', '=', 'btp.uuid_to')
+                ->whereIn('t.id', $pageIds)
+                ->selectRaw("
+                    t.id AS id, t.date_transaction AS date_transaction,
+                    c.id AS coa_id, c.code AS coa_code, c.name AS coa_name, c.account_type AS account_type,
+                    t.is_speend AS is_speend, t.nominal AS nominal, t.base_nominal AS base_nominal,
+                    COALESCE(t.code_curr, 'IDR') AS code_curr,
+                    CASE WHEN c.account_type IN ('REVENUE', 'OTHERINCOME')
+                        THEN CASE WHEN t.is_speend = 0 THEN t.base_nominal ELSE -t.base_nominal END
+                        ELSE CASE WHEN t.is_speend = 1 THEN t.base_nominal ELSE -t.base_nominal END END AS signed_amount,
+                    CASE WHEN idi.id IS NOT NULL THEN 'invoice' WHEN db.id IS NOT NULL THEN 'bill' WHEN btd.id IS NOT NULL THEN 'bank_trans' ELSE 'coa' END AS source,
+                    COALESCE(inv.id, pb.id, btp.id) AS doc_id,
+                    COALESCE(inv.invoice_number, pb.reference, btp.reference, t.reference, '-') AS doc_number,
+                    COALESCE(inv.contact_name, jp.full_name, jb.full_name, '-') AS contact_name,
+                    COALESCE(idi.desc, db.desc, btd.desc, t.reference, '-') AS description,
+                    COALESCE(idi.qty, db.qty, btd.qty, 1) AS qty,
+                    COALESCE(idi.unit_price, db.unit_price, btd.unit_price, t.nominal) AS unit_price
+                ")
+                ->orderByDesc('t.date_transaction')->orderByDesc('t.id')->get();
+            return $this->autoResponse(new LengthAwarePaginator($rows->values(), $total, $limit, $page));
+        }
+
         $query = DB::table('transaction_all_coas as t')
             ->join('coas as c', 'c.id', '=', 't.uuid_coa')
             ->leftJoin('item_detail_invoices as idi', 'idi.uuid_detail_inv', '=', 't.uuid_detail')
@@ -588,28 +648,63 @@ class PublicVoiceDetailApiController extends Controller
     }
 
     /**
-     * 6. LINTAS TAB - Detail Lengkap Satu Invoice (Header + Line Items + Riwayat Pembayaran)
-     * GET /api/public/detail/invoice/{invoiceId}
+     * 6. LINTAS TAB - Detail Lengkap Satu Invoice (Header + Reference + Saved By + Line Items + Riwayat Pembayaran)
+     * GET /api/public/detail/invoice/{invoiceId?} atau ?invoice_number=3738
      */
-    public function getInvoiceDetail($invoiceId)
+    public function getInvoiceDetail(Request $request, $invoiceId = null)
     {
-        $raw = trim((string) $invoiceId);
-        $invQuery = DB::table('invoices_all_from_xeros as i')
-            ->leftJoin('data_jamaah_xeros as j', 'j.id', '=', 'i.contact_id')
-            ->select([
-                'i.id', 'i.invoice_number', 'i.contact_id',
-                DB::raw('COALESCE(j.full_name, i.contact_name) as contact_name'),
-                'j.phone_number', 'i.issue_date', 'i.due_date',
-                'i.invoice_total', 'i.invoice_amount', 'i.less_nominal',
-                'i.code_curr', 'i.nominal_currency', 'i.status',
-            ]);
+        $raw = trim((string) ($invoiceId !== null && $invoiceId !== '' ? $invoiceId : $request->input('invoice_number', $request->input('keyword', ''))));
+        if ($raw === '') {
+            return $this->error('Nomor invoice wajib diisi.', 422);
+        }
 
-        $inv = ctype_digit($raw)
-            ? $invQuery->where('i.id', (int) $raw)->first()
-            : $invQuery->where('i.invoice_number', $raw)->first();
+        $detail = $this->buildInvoiceDetailData($raw);
+        if (!$detail) {
+            return $this->error('Invoice ' . $raw . ' tidak ditemukan', 404);
+        }
+
+        return response()->json(['status' => true, 'data' => $detail]);
+    }
+
+    private function buildInvoiceDetailData(string $raw): ?array
+    {
+        $raw = trim($raw);
+        if ($raw === '') return null;
+
+        $makeBase = function () {
+            return DB::table('invoices_all_from_xeros as i')
+                ->leftJoin('data_jamaah_xeros as j', 'j.id', '=', 'i.contact_id')
+                ->leftJoin('data_jamaah_xeros as ag', 'ag.id', '=', 'i.id_agen_xero')
+                ->leftJoin('users as uc', 'uc.id', '=', 'i.created_by')
+                ->select([
+                    'i.id', 'i.invoice_number', 'i.reference', 'i.contact_id', 'i.va_number',
+                    DB::raw('COALESCE(j.full_name, i.contact_name) as contact_name'),
+                    DB::raw("COALESCE(NULLIF(i.created_by_name, ''), uc.name, '-') as saved_by"),
+                    DB::raw("COALESCE(ag.full_name, '-') as nama_agen"),
+                    'j.phone_number', 'i.issue_date', 'i.due_date',
+                    'i.invoice_total', 'i.invoice_amount', 'i.less_nominal',
+                    'i.code_curr', 'i.nominal_currency', 'i.status',
+                ]);
+        };
+
+        $inv = null;
+        // Normalisasi longgar untuk input suara (mis. "3.738", "3 7 3 8", "invois 3738", "INV-3738")
+        $stripped = preg_replace('/^(?:inv(?:oice|ois|oys)?|infois|faktur|no\.?|nomor|#|\s|-)+/i', '', $raw);
+        $digitsOnly = preg_replace('/[\s.,\-_#]+/', '', (string) $stripped);
+        if ($digitsOnly !== '' && ctype_digit($digitsOnly)) {
+            $candidates = ['INV-' . $digitsOnly, 'INV-0' . $digitsOnly, $digitsOnly];
+            $inv = $makeBase()->whereIn('i.invoice_number', $candidates)->orderByDesc('i.id')->first();
+            if (!$inv) $inv = $makeBase()->where('i.invoice_number', 'LIKE', '%-' . $digitsOnly)->orderByDesc('i.id')->first();
+            if (!$inv) $inv = $makeBase()->where('i.invoice_number', 'LIKE', '%' . $digitsOnly . '%')->orderByDesc('i.id')->first();
+            if (!$inv) $inv = $makeBase()->where('i.id', (int) $digitsOnly)->first();
+        } else {
+            $norm = preg_match('/^inv[-\s]+(\d+)$/i', $raw, $m) ? ('INV-' . $m[1]) : strtoupper($raw);
+            $inv = $makeBase()->where('i.invoice_number', $norm)->orderByDesc('i.id')->first();
+            if (!$inv) $inv = $makeBase()->where('i.invoice_number', 'LIKE', '%' . $raw . '%')->orderByDesc('i.id')->first();
+        }
 
         if (!$inv) {
-            return $this->error('Invoice tidak ditemukan', 404);
+            return null;
         }
 
         $items = DB::table('item_detail_invoices as d')
@@ -661,27 +756,28 @@ class PublicVoiceDetailApiController extends Controller
         $totalBase = round((float) $inv->invoice_total * $mult, 2);
         $sisaBase = max(0, round($totalBase - $paidTotal, 2));
 
-        return response()->json([
-            'status' => true,
-            'data' => [
-                'invoice' => [
-                    'id' => (int) $inv->id,
-                    'invoice_number' => $inv->invoice_number,
-                    'contact_name' => $inv->contact_name,
-                    'wa_number' => $this->normalizeWaNumber($inv->phone_number ?? null),
-                    'issue_date' => $inv->issue_date,
-                    'due_date' => $inv->due_date,
-                    'status' => $inv->status,
-                    'currency' => $inv->code_curr ?: 'IDR',
-                    'invoice_total' => (float) $inv->invoice_total,
-                    'total_base' => $totalBase,
-                    'paid_total_base' => $paidTotal,
-                    'sisa_base' => $sisaBase,
-                ],
-                'items' => $items,
-                'payments' => $payments,
+        return [
+            'invoice' => [
+                'id' => (int) $inv->id,
+                'invoice_number' => $inv->invoice_number,
+                'reference' => $inv->reference ?: '-',
+                'contact_name' => $inv->contact_name,
+                'saved_by' => $inv->saved_by ?: '-',
+                'nama_agen' => $inv->nama_agen ?: '-',
+                'va_number' => $inv->va_number ?: null,
+                'wa_number' => $this->normalizeWaNumber($inv->phone_number ?? null),
+                'issue_date' => $inv->issue_date,
+                'due_date' => $inv->due_date,
+                'status' => $inv->status,
+                'currency' => $inv->code_curr ?: 'IDR',
+                'invoice_total' => (float) $inv->invoice_total,
+                'total_base' => $totalBase,
+                'paid_total_base' => $paidTotal,
+                'sisa_base' => $sisaBase,
             ],
-        ]);
+            'items' => $items,
+            'payments' => $payments,
+        ];
     }
 
     /**
@@ -836,6 +932,11 @@ class PublicVoiceDetailApiController extends Controller
             $tabsData[$tab] = $this->buildSingleTabContext($tab, $baseQuery, $dateFrom, $dateTo, $keyword, $uuidTrack, $includeDetails, $limit);
         }
 
+        $includePivot = $request->input('include_pivot', '1') !== '0';
+        $pivotSummary = $includePivot ? $this->buildFastPivotCoaSummary($dateFrom, $dateTo) : null;
+        $invNumberParam = trim((string) $request->input('invoice_number', ''));
+        $invoiceDetail = ($invNumberParam !== '') ? $this->buildInvoiceDetailData($invNumberParam) : null;
+
         return response()->json([
             'status' => true,
             'realtime' => true,
@@ -853,6 +954,8 @@ class PublicVoiceDetailApiController extends Controller
                 'elapsed_ms' => (int) round((microtime(true) - $tStart) * 1000),
             ],
             'tabs' => $tabsData,
+            'pivot' => $pivotSummary,
+            'invoice_detail' => $invoiceDetail,
         ]);
     }
 
@@ -947,28 +1050,82 @@ class PublicVoiceDetailApiController extends Controller
         }
 
         if ($tab === 'coa_cost') {
-            $ctrl = app(KloterController::class);
-            $kloterParams = ['page' => 1, 'limit' => min($limit, 10)];
+            $tradingItems = [];
+            $cosItems = [];
+            $tiTotal = 0.0;
+            $cosTotal = 0.0;
+            $otherIncTotal = 0.0;
+            $opexTotal = 0.0;
+            $kloters = [];
+            $totalKloter = 0;
+
             if ($uuidTrack !== '') {
-                $kloterParams['uuid_tracking_category'] = $uuidTrack;
-                $kloterParams['month'] = '';
-                $kloterParams['year'] = '';
+                $ctrl = app(KloterController::class);
+                $klJson = json_decode($ctrl->getProfitAndLostV3NoRequired(Request::create('/kloter', 'GET', [
+                    'page' => 1, 'limit' => 1, 'month' => '', 'year' => '', 'uuid_tracking_category' => $uuidTrack,
+                ]))->getContent(), true);
+                $klData = $klJson['data'] ?? [];
+                $totalKloter = (int) ($klData['pagination']['total'] ?? 0);
+                $tiTotal = (float) ($klData['trading_income']['total'] ?? 0);
+                $cosTotal = (float) ($klData['cost_of_sales']['total'] ?? 0);
+                $opexTotal = (float) ($klData['operating_expenses']['total'] ?? 0);
+                $otherIncTotal = (float) ($klData['other_income']['total'] ?? 0);
+                $tradingItems = $klData['trading_income']['items'] ?? [];
+                $cosItems = $klData['cost_of_sales']['items'] ?? [];
+                foreach (($klData['columns'] ?? []) as $c) {
+                    $kloters[] = ['label' => $c['label'] ?? '', 'uuid' => $c['filters']['tracking_paket_name'][0] ?? null];
+                }
             } else {
-                $cFrom = Carbon::parse($dateFrom);
-                $cTo = Carbon::parse($dateTo);
-                if ($cFrom->year === $cTo->year && $cFrom->month === $cTo->month) {
-                    $kloterParams['month'] = (string) $cFrom->month;
-                    $kloterParams['year'] = (string) $cFrom->year;
-                } elseif ($cFrom->year === $cTo->year) {
-                    $kloterParams['month'] = 'all';
-                    $kloterParams['year'] = (string) $cFrom->year;
-                } else {
-                    $kloterParams['month'] = 'all';
-                    $kloterParams['year'] = 'all';
+                // Single fast SQL aggregate across date range (eliminates 10s+ N+1 kloter loop)
+                $startDt = Carbon::parse($dateFrom)->startOfDay()->toDateTimeString();
+                $endExclDt = Carbon::parse($dateTo)->addDay()->startOfDay()->toDateTimeString();
+
+                $rows = DB::table('transaction_all_coas as t')
+                    ->join('coas as c', 'c.id', '=', 't.uuid_coa')
+                    ->whereIn('c.account_type', ['REVENUE', 'DIRECTCOSTS', 'OTHERINCOME', 'EXPENSE'])
+                    ->where('t.date_transaction', '>=', $startDt)
+                    ->where('t.date_transaction', '<', $endExclDt)
+                    ->selectRaw("
+                        c.id as coa_id, c.code as coa_code, c.name as coa_name, c.account_type as account_type,
+                        SUM(CASE
+                            WHEN c.account_type IN ('REVENUE', 'OTHERINCOME')
+                                THEN CASE WHEN t.is_speend = 0 THEN t.base_nominal ELSE -t.base_nominal END
+                            ELSE CASE WHEN t.is_speend = 1 THEN t.base_nominal ELSE -t.base_nominal END
+                        END) as total
+                    ")
+                    ->groupBy('c.id', 'c.code', 'c.name', 'c.account_type')
+                    ->orderByDesc('total')
+                    ->get();
+
+                foreach ($rows as $r) {
+                    $val = (float) $r->total;
+                    if ($r->account_type === 'REVENUE') {
+                        $tiTotal += $val;
+                        $tradingItems[] = ['coa_id' => $r->coa_id, 'coa_code' => (string) $r->coa_code, 'name' => $r->coa_name, 'total' => $val];
+                    } elseif ($r->account_type === 'DIRECTCOSTS') {
+                        $cosTotal += $val;
+                        $cosItems[] = ['coa_id' => $r->coa_id, 'coa_code' => (string) $r->coa_code, 'name' => $r->coa_name, 'total' => $val];
+                    } elseif ($r->account_type === 'OTHERINCOME') {
+                        $otherIncTotal += $val;
+                    } elseif ($r->account_type === 'EXPENSE') {
+                        $opexTotal += $val;
+                    }
+                }
+
+                $kloterQuery = DB::table('items_paket_all_from_xeros')
+                    ->whereNotNull('uuid_tracking_category')
+                    ->where('uuid_tracking_category', '<>', '')
+                    ->where('departure_date', '>=', $dateFrom)
+                    ->where('departure_date', '<=', $dateTo);
+                $totalKloter = (int) (clone $kloterQuery)->distinct()->count('uuid_tracking_category');
+                $klRows = $kloterQuery->select('uuid_tracking_category', 'nama_paket')->groupBy('uuid_tracking_category', 'nama_paket')->limit(10)->get();
+                foreach ($klRows as $kr) {
+                    $kloters[] = ['label' => $kr->nama_paket, 'uuid' => $kr->uuid_tracking_category];
                 }
             }
-            $klJson = json_decode($ctrl->getProfitAndLostV3NoRequired(Request::create('/kloter', 'GET', $kloterParams))->getContent(), true);
-            $klData = $klJson['data'] ?? [];
+
+            $grossTotal = $tiTotal - $cosTotal;
+            $netTotal = $grossTotal + $otherIncTotal - $opexTotal;
 
             $detailRows = [];
             if ($includeDetails) {
@@ -986,27 +1143,19 @@ class PublicVoiceDetailApiController extends Controller
                 $detailRows = $detJson['data']['data'] ?? [];
             }
 
-            $kloters = [];
-            foreach (($klData['columns'] ?? []) as $c) {
-                $kloters[] = [
-                    'label' => $c['label'] ?? '',
-                    'uuid' => $c['filters']['tracking_paket_name'][0] ?? null,
-                ];
-            }
-
             return [
                 'label' => '6. Beban COA Kloter',
                 'summary' => [
-                    'period' => $klData['period'] ?? null,
-                    'total_kloter' => (int) ($klData['pagination']['total'] ?? 0),
+                    'period' => ['date_start' => $dateFrom, 'date_end' => $dateTo],
+                    'total_kloter' => $totalKloter,
                     'kloters' => $kloters,
-                    'trading_income_total' => (float) ($klData['trading_income']['total'] ?? 0),
-                    'cost_of_sales_total' => (float) ($klData['cost_of_sales']['total'] ?? 0),
-                    'gross_profit_total' => (float) ($klData['gross_profit']['total'] ?? 0),
-                    'operating_expenses_total' => (float) ($klData['operating_expenses']['total'] ?? 0),
-                    'net_profit_total' => (float) ($klData['net_profit']['total'] ?? 0),
-                    'trading_income_items' => $klData['trading_income']['items'] ?? [],
-                    'cost_of_sales_items' => $klData['cost_of_sales']['items'] ?? [],
+                    'trading_income_total' => $tiTotal,
+                    'cost_of_sales_total' => $cosTotal,
+                    'gross_profit_total' => $grossTotal,
+                    'operating_expenses_total' => $opexTotal,
+                    'net_profit_total' => $netTotal,
+                    'trading_income_items' => array_slice($tradingItems, 0, 15),
+                    'cost_of_sales_items' => array_slice($cosItems, 0, 15),
                 ],
                 'details' => $detailRows,
             ];
@@ -1036,5 +1185,317 @@ class PublicVoiceDetailApiController extends Controller
         }
 
         return ['label' => $tab, 'error' => 'Tab tidak dikenali'];
+    }
+
+    /**
+     * Ringkasan cepat Pivot COA (kode akun + nama akun + total) dalam 1 query (<70ms)
+     * Digunakan sebagai sumber data pelengkap di /api/public/voice/realtime-context
+     */
+    private function buildFastPivotCoaSummary(string $dateFrom, string $dateTo): array
+    {
+        $startDt = Carbon::parse($dateFrom)->startOfDay()->toDateTimeString();
+        $endExclDt = Carbon::parse($dateTo)->addDay()->startOfDay()->toDateTimeString();
+
+        $rows = DB::table('transaction_all_coas as t')
+            ->join('coas as c', 'c.id', '=', 't.uuid_coa')
+            ->whereIn('c.account_type', ['REVENUE', 'DIRECTCOSTS', 'OTHERINCOME', 'EXPENSE'])
+            ->where('t.date_transaction', '>=', $startDt)
+            ->where('t.date_transaction', '<', $endExclDt)
+            ->selectRaw("
+                c.id as coa_id, c.code as coa_code, c.name as coa_name, c.account_type as account_type,
+                SUM(CASE
+                    WHEN c.account_type IN ('REVENUE', 'OTHERINCOME')
+                        THEN CASE WHEN t.is_speend = 0 THEN t.base_nominal ELSE -t.base_nominal END
+                    ELSE CASE WHEN t.is_speend = 1 THEN t.base_nominal ELSE -t.base_nominal END
+                END) as total
+            ")
+            ->groupBy('c.id', 'c.code', 'c.name', 'c.account_type')
+            ->orderBy('c.code')
+            ->orderBy('c.name')
+            ->get();
+
+        $ti = 0.0;
+        $cos = 0.0;
+        $oi = 0.0;
+        $opex = 0.0;
+        $accounts = [];
+
+        foreach ($rows as $r) {
+            $val = (float) $r->total;
+            if (abs($val) < 0.01) {
+                continue;
+            }
+            $code = trim((string) ($r->coa_code ?: $r->coa_id));
+            $name = trim((string) $r->coa_name);
+            if ($r->account_type === 'REVENUE') $ti += $val;
+            elseif ($r->account_type === 'DIRECTCOSTS') $cos += $val;
+            elseif ($r->account_type === 'OTHERINCOME') $oi += $val;
+            elseif ($r->account_type === 'EXPENSE') $opex += $val;
+
+            $accounts[] = [
+                'coa_id' => (int) $r->coa_id,
+                'coa_code' => $code,
+                'coa_name' => $name,
+                'label' => '[' . $code . '] ' . $name,
+                'account_type' => $r->account_type,
+                'total' => round($val, 2),
+            ];
+        }
+
+        $gross = $ti - $cos;
+        $net = $gross + $oi - $opex;
+
+        return [
+            'totals' => [
+                'trading_income' => round($ti, 2),
+                'cost_of_sales' => round($cos, 2),
+                'gross_profit' => round($gross, 2),
+                'other_income' => round($oi, 2),
+                'operating_expenses' => round($opex, 2),
+                'net_profit' => round($net, 2),
+            ],
+            'total_accounts' => count($accounts),
+            'coa_accounts' => $accounts,
+        ];
+    }
+
+    /**
+     * 10. ENDPOINT REAL-TIME TABEL PIVOT P&L (BARIS: PAKET UMROH, KOLOM: KODE AKUN + NAMA AKUN COA)
+     * GET /api/public/pivot/matrix
+     */
+    public function getPivotMatrix(Request $request)
+    {
+        $tStart = microtime(true);
+        $now = $this->nowWib();
+        [$dateFrom, $dateTo, $period, $periodLabel] = $this->resolvePeriodDates($request);
+        $pkgFilter = strtolower(trim((string) $request->input('package_keyword', '')));
+        $coaFilter = strtolower(trim((string) $request->input('coa_keyword', '')));
+        $summaryOnly = $request->input('summary_only', '0') === '1';
+
+        if ($summaryOnly && $pkgFilter === '') {
+            $fast = $this->buildFastPivotCoaSummary($dateFrom, $dateTo);
+            $accts = $fast['coa_accounts'];
+            if ($coaFilter !== '') {
+                $accts = array_values(array_filter($accts, function ($a) use ($coaFilter) {
+                    return stripos($a['coa_code'], $coaFilter) !== false || stripos($a['coa_name'], $coaFilter) !== false;
+                }));
+            }
+            return response()->json([
+                'status' => true,
+                'realtime' => true,
+                'meta' => [
+                    'server_now_wib' => $now->format('Y-m-d H:i:s') . ' WIB',
+                    'period' => $period,
+                    'period_label' => $periodLabel,
+                    'date_from' => $dateFrom,
+                    'date_to' => $dateTo,
+                    'total_accounts' => count($accts),
+                    'elapsed_ms' => (int) round((microtime(true) - $tStart) * 1000),
+                ],
+                'totals' => $fast['totals'],
+                'coa_accounts' => $accts,
+                'rows' => [],
+            ]);
+        }
+
+        $startDt = Carbon::parse($dateFrom)->startOfDay()->toDateTimeString();
+        $endExclDt = Carbon::parse($dateTo)->addDay()->startOfDay()->toDateTimeString();
+
+        // Lookup maps di memori via TrackingRepo (JSON lines_category) + items_paket_all_from_xeros
+        $trackMap = app(\App\Http\Repository\MasterData\TrackingRepo::class)->getPaketNameMap();
+        $itemById = DB::table('items_paket_all_from_xeros')->pluck('nama_paket', 'id')->toArray();
+        $itemByCode = DB::table('items_paket_all_from_xeros')
+            ->whereNotNull('code')->where('code', '<>', '')
+            ->pluck('nama_paket', 'code')
+            ->toArray();
+
+        $rawRows = DB::select("
+            WITH tx AS (
+                SELECT t.uuid_detail, c.id AS coa_id, c.code AS coa_code, c.name AS coa_name, c.account_type,
+                       t.is_speend,
+                       CASE
+                           WHEN c.account_type IN ('REVENUE', 'OTHERINCOME')
+                               THEN CASE WHEN t.is_speend = 0 THEN t.base_nominal ELSE -t.base_nominal END
+                           ELSE CASE WHEN t.is_speend = 1 THEN t.base_nominal ELSE -t.base_nominal END
+                       END AS signed_amount
+                FROM transaction_all_coas t
+                JOIN coas c ON c.id = t.uuid_coa
+                WHERE t.date_transaction >= ? AND t.date_transaction < ?
+                  AND c.account_type IN ('REVENUE', 'DIRECTCOSTS', 'OTHERINCOME', 'EXPENSE')
+            )
+            SELECT
+                tx.coa_id, tx.coa_code, tx.coa_name, tx.account_type,
+                COALESCE(idi.paket_tracking_uuid, db.paket_tracking_uuid, btd.paket_tracking_uuid) AS track_uuid,
+                COALESCE(idi.item_id, db.item_id_prod_serv, btd.item_code) AS item_id_ref,
+                db.item_code AS bill_item_code,
+                SUM(tx.signed_amount) AS total,
+                SUM(CASE WHEN tx.account_type = 'REVENUE' AND tx.is_speend = 0 AND idi.qty > 0 THEN idi.qty ELSE 0 END) AS pax
+            FROM tx
+            LEFT JOIN item_detail_invoices idi ON idi.uuid_detail_inv = tx.uuid_detail
+            LEFT JOIN d_bills db ON db.uuid_detail = tx.uuid_detail
+            LEFT JOIN transaction_bank_trans_d_s btd ON btd.uuid_detail_trans_bank = tx.uuid_detail
+            GROUP BY tx.coa_id, tx.coa_code, tx.coa_name, tx.account_type, track_uuid, item_id_ref, bill_item_code
+        ", [$startDt, $endExclDt]);
+
+        $trackingFirstItems = ['PENDAPATAN HOTEL ONLY', 'BIAYA HOTEL', 'TIKET PESAWAT', 'BIAYA TIKET'];
+        $pkgMap = [];
+        $coaCatalog = [];
+
+        foreach ($rawRows as $r) {
+            $code = trim((string) ($r->coa_code ?: $r->coa_id));
+            $name = trim((string) $r->coa_name);
+            if ($coaFilter !== '' && stripos($code, $coaFilter) === false && stripos($name, $coaFilter) === false) {
+                continue;
+            }
+
+            $itemName = '';
+            if (!empty($r->item_id_ref) && isset($itemById[$r->item_id_ref])) {
+                $itemName = trim((string) $itemById[$r->item_id_ref]);
+            } elseif (!empty($r->bill_item_code) && isset($itemByCode[$r->bill_item_code])) {
+                $itemName = trim((string) $itemByCode[$r->bill_item_code]);
+            }
+            $trackName = (!empty($r->track_uuid) && isset($trackMap[$r->track_uuid]))
+                ? trim((string) $trackMap[$r->track_uuid])
+                : '';
+
+            if (in_array(strtoupper($itemName), $trackingFirstItems, true) && $trackName !== '') {
+                $pkg = $trackName;
+            } else {
+                $pkg = ($trackName !== '') ? $trackName : ($itemName !== '' ? $itemName : 'Tanpa Paket');
+            }
+
+            if ($pkgFilter !== '' && stripos($pkg, $pkgFilter) === false) {
+                continue;
+            }
+
+            $val = (float) $r->total;
+            $pax = (float) $r->pax;
+            $accType = (string) $r->account_type;
+
+            if (!isset($coaCatalog[$code])) {
+                $coaCatalog[$code] = [
+                    'coa_id' => (int) $r->coa_id,
+                    'coa_code' => $code,
+                    'coa_name' => $name,
+                    'label' => '[' . $code . '] ' . $name,
+                    'account_type' => $accType,
+                    'total' => 0.0,
+                ];
+            }
+            $coaCatalog[$code]['total'] += $val;
+
+            if (!isset($pkgMap[$pkg])) {
+                $pkgMap[$pkg] = [
+                    'package_name' => $pkg,
+                    'is_total_row' => false,
+                    'pax' => 0.0,
+                    'total_trading_income' => 0.0,
+                    'total_cost_of_sales' => 0.0,
+                    'gross_profit' => 0.0,
+                    'total_other_income' => 0.0,
+                    'total_operating_expenses' => 0.0,
+                    'net_profit' => 0.0,
+                    'laba_per_pax' => 0.0,
+                    'accounts' => [],
+                ];
+            }
+            $pkgMap[$pkg]['pax'] += $pax;
+            $pkgMap[$pkg]['accounts'][$code] = ($pkgMap[$pkg]['accounts'][$code] ?? 0.0) + $val;
+            if ($accType === 'REVENUE') $pkgMap[$pkg]['total_trading_income'] += $val;
+            elseif ($accType === 'DIRECTCOSTS') $pkgMap[$pkg]['total_cost_of_sales'] += $val;
+            elseif ($accType === 'OTHERINCOME') $pkgMap[$pkg]['total_other_income'] += $val;
+            elseif ($accType === 'EXPENSE') $pkgMap[$pkg]['total_operating_expenses'] += $val;
+        }
+
+        $incomeCols = [];
+        $expenseCols = [];
+        $opexCols = [];
+        $otherIncCols = [];
+        ksort($coaCatalog, SORT_NATURAL);
+        $coaList = [];
+        foreach ($coaCatalog as $c) {
+            if (abs($c['total']) < 0.01) continue;
+            $c['total'] = round($c['total'], 2);
+            $coaList[] = $c;
+            if ($c['account_type'] === 'REVENUE') $incomeCols[] = $c;
+            elseif ($c['account_type'] === 'DIRECTCOSTS') $expenseCols[] = $c;
+            elseif ($c['account_type'] === 'EXPENSE') $opexCols[] = $c;
+            elseif ($c['account_type'] === 'OTHERINCOME') $otherIncCols[] = $c;
+        }
+
+        $totalRow = [
+            'package_name' => 'TOTAL KONSOLIDASI',
+            'is_total_row' => true,
+            'pax' => 0.0,
+            'total_trading_income' => 0.0,
+            'total_cost_of_sales' => 0.0,
+            'gross_profit' => 0.0,
+            'total_other_income' => 0.0,
+            'total_operating_expenses' => 0.0,
+            'net_profit' => 0.0,
+            'laba_per_pax' => 0.0,
+            'accounts' => [],
+        ];
+
+        $finalRows = [];
+        foreach ($pkgMap as $row) {
+            $row['gross_profit'] = round($row['total_trading_income'] - $row['total_cost_of_sales'], 2);
+            $row['net_profit'] = round($row['gross_profit'] + $row['total_other_income'] - $row['total_operating_expenses'], 2);
+            $row['laba_per_pax'] = ($row['pax'] > 0) ? round($row['net_profit'] / $row['pax'], 2) : 0.0;
+            $row['total_trading_income'] = round($row['total_trading_income'], 2);
+            $row['total_cost_of_sales'] = round($row['total_cost_of_sales'], 2);
+            $row['total_other_income'] = round($row['total_other_income'], 2);
+            $row['total_operating_expenses'] = round($row['total_operating_expenses'], 2);
+
+            $totalRow['pax'] += $row['pax'];
+            $totalRow['total_trading_income'] += $row['total_trading_income'];
+            $totalRow['total_cost_of_sales'] += $row['total_cost_of_sales'];
+            $totalRow['total_other_income'] += $row['total_other_income'];
+            $totalRow['total_operating_expenses'] += $row['total_operating_expenses'];
+            foreach ($row['accounts'] as $acCode => $acVal) {
+                $totalRow['accounts'][$acCode] = round(($totalRow['accounts'][$acCode] ?? 0.0) + $acVal, 2);
+            }
+            $finalRows[] = $row;
+        }
+
+        usort($finalRows, function ($a, $b) {
+            return abs($b['total_trading_income']) <=> abs($a['total_trading_income']);
+        });
+        $totalRow['gross_profit'] = round($totalRow['total_trading_income'] - $totalRow['total_cost_of_sales'], 2);
+        $totalRow['net_profit'] = round($totalRow['gross_profit'] + $totalRow['total_other_income'] - $totalRow['total_operating_expenses'], 2);
+        $totalRow['laba_per_pax'] = ($totalRow['pax'] > 0) ? round($totalRow['net_profit'] / $totalRow['pax'], 2) : 0.0;
+
+        return response()->json([
+            'status' => true,
+            'realtime' => true,
+            'meta' => [
+                'server_now_wib' => $now->format('Y-m-d H:i:s') . ' WIB',
+                'period' => $period,
+                'period_label' => $periodLabel,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+                'total_packages' => count($finalRows),
+                'total_accounts' => count($coaList),
+                'elapsed_ms' => (int) round((microtime(true) - $tStart) * 1000),
+            ],
+            'totals' => [
+                'pax' => $totalRow['pax'],
+                'trading_income' => round($totalRow['total_trading_income'], 2),
+                'cost_of_sales' => round($totalRow['total_cost_of_sales'], 2),
+                'gross_profit' => $totalRow['gross_profit'],
+                'other_income' => round($totalRow['total_other_income'], 2),
+                'operating_expenses' => round($totalRow['total_operating_expenses'], 2),
+                'net_profit' => $totalRow['net_profit'],
+                'laba_per_pax' => $totalRow['laba_per_pax'],
+            ],
+            'columns' => [
+                'income_accounts' => $incomeCols,
+                'expense_accounts' => $expenseCols,
+                'opex_accounts' => $opexCols,
+                'other_income_accounts' => $otherIncCols,
+            ],
+            'coa_accounts' => $coaList,
+            'rows' => array_merge($finalRows, [$totalRow]),
+        ]);
     }
 }

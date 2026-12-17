@@ -19,6 +19,7 @@ use App\Http\Controllers\MasterData\MasterMaskapaiController;
 use App\Http\Controllers\MasterData\RoleUserController;
 use App\Http\Controllers\Transaction\Revenue\RHotelApiController;
 use App\Http\Controllers\Report\LogHistoryController;
+use App\Http\Controllers\Chat\WebChatController;
 /*
 |--------------------------------------------------------------------------
 | Web Routes
@@ -41,6 +42,32 @@ use App\Http\Controllers\Report\LogHistoryController;
 Route::get('/namiroh-hotel', function () {
     return view('hotel.dashboard');
 })->name('namiroh-hotel.dashboard');
+
+// Visa Chatbot Publik & Admin Multi-Chat Workspace (Email #357)
+Route::get('/chat-visa', [\App\Http\Controllers\Chat\VisaChatPublicController::class, 'viewChat'])->name('chat-visa.public');
+Route::get('/visa-bot-admin', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'viewAdminPanel'])->name('visa-bot.admin');
+Route::get('/travel/admin/visa-bot', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'viewAdminPanel'])->name('admin-visa-bot');
+
+// Web Chatbot Portal (B2B Request Paket, Sistem Hotel, Ticket Only)
+Route::prefix('chat')->group(function () {
+    Route::get('/', function () {
+        return redirect()->route('chat.b2b');
+    });
+    Route::get('/b2b', [WebChatController::class, 'b2b'])->name('chat.b2b');
+    Route::get('/hotel', [WebChatController::class, 'hotel'])->name('chat.hotel');
+    Route::get('/ticketonly', [WebChatController::class, 'ticketonly'])->name('chat.ticketonly');
+    Route::get('/b2b/admin', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'viewB2bAdmin'])->name('chat.b2b.admin');
+    Route::get('/hotel/admin', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'viewHotelAdmin'])->name('chat.hotel.admin');
+    Route::get('/ticketonly/admin', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'viewTicketOnlyAdmin'])->name('chat.ticketonly.admin');
+});
+
+// Alias Admin Multi-Chat Workspace (konsisten dengan /visa-bot-admin & /travel/admin/visa-bot)
+Route::get('/b2b-bot-admin', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'viewB2bAdmin'])->name('b2b-bot.admin');
+Route::get('/hotel-bot-admin', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'viewHotelAdmin'])->name('hotel-bot.admin');
+Route::get('/ticketonly-bot-admin', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'viewTicketOnlyAdmin'])->name('ticketonly-bot.admin');
+Route::get('/travel/admin/chat-b2b', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'viewB2bAdmin'])->name('admin-chat-b2b');
+Route::get('/travel/admin/chat-hotel', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'viewHotelAdmin'])->name('admin-chat-hotel');
+Route::get('/travel/admin/chat-ticketonly', [\App\Http\Controllers\Chat\ChannelBotAdminController::class, 'viewTicketOnlyAdmin'])->name('admin-chat-ticketonly');
 
 Route::view('/game', 'game', ['name' => 'game']);
 Route::get('/cek-path', function () {
