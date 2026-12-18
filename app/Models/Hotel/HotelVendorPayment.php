@@ -26,29 +26,81 @@ class HotelVendorPayment extends Model
         'received_by',
         'invoice_number',
         'proof_file',
+        'proof_files',
         'remarks',
         'created_by',
     ];
 
     protected $casts = [
-        'note_date'     => 'date',
-        'payment_date'  => 'date',
+        'note_date'     => 'date:Y-m-d',
+        'payment_date'  => 'date:Y-m-d',
         'amount_sar'    => 'decimal:2',
         'amount_idr'    => 'decimal:2',
         'exchange_rate' => 'decimal:4',
+        'proof_files'   => 'array',
     ];
 
-    protected $appends = ['proof_url'];
+    protected $appends = ['proof_url', 'proof_urls', 'proof_count'];
+
+    public function getNormalizedProofPaths(): array
+    {
+        $paths = [];
+        $rawList = $this->proof_files;
+        if (is_string($rawList) && trim($rawList) !== '') {
+            $decoded = json_decode($rawList, true);
+            $rawList = is_array($decoded) ? $decoded : [];
+        }
+        if (is_array($rawList)) {
+            foreach ($rawList as $p) {
+                $p = trim((string) $p);
+                if ($p !== '' && !in_array($p, $paths, true)) {
+                    $paths[] = $p;
+                }
+            }
+        }
+        $single = trim((string) ($this->proof_file ?? ''));
+        if ($single !== '' && !in_array($single, $paths, true)) {
+            array_unshift($paths, $single);
+        }
+        return $paths;
+    }
+
+    protected function formatProofPublicUrl(string $path): string
+    {
+        if (preg_match('#^https?://#i', $path)) {
+            return $path;
+        }
+        return '/' . ltrim($path, '/');
+    }
 
     public function getProofUrlAttribute()
     {
-        if (empty($this->proof_file)) {
+        $paths = $this->getNormalizedProofPaths();
+        if (empty($paths)) {
             return null;
         }
-        if (preg_match('#^https?://#i', $this->proof_file)) {
-            return $this->proof_file;
+        return $this->formatProofPublicUrl($paths[0]);
+    }
+
+    public function getProofUrlsAttribute()
+    {
+        $paths = $this->getNormalizedProofPaths();
+        $out = [];
+        foreach ($paths as $p) {
+            $url = $this->formatProofPublicUrl($p);
+            $out[] = [
+                'path'     => $p,
+                'url'      => $url,
+                'filename' => basename($p),
+                'is_pdf'   => (bool) preg_match('/\.pdf$/i', $p),
+            ];
         }
-        return '/' . ltrim($this->proof_file, '/');
+        return $out;
+    }
+
+    public function getProofCountAttribute()
+    {
+        return count($this->getNormalizedProofPaths());
     }
 
     public function supplier()

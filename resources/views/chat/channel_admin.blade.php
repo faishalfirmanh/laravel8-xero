@@ -88,6 +88,6 @@
             kursSar: @json((float) $kursSar)
         };
     </script>
-    <script src="{{ asset('js/channel_chat_admin.js') }}?v=20261217"></script>
+    <script src="{{ asset('js/channel_chat_admin.js') }}?v=20261217d"></script>
 </body>
 </html>

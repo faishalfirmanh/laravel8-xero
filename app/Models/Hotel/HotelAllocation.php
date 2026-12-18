@@ -155,6 +155,6 @@ class HotelAllocation extends Model
         if ($charge > 0 && $paid == 0) {
             return 'BELUM LUNAS (' . number_format($charge, 0) . ' SAR)';
         }
-        return 'LUNAS';
+        return 'BELUM ADA HARGA';
     }
 }

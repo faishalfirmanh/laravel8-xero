@@ -2,7 +2,11 @@
     const BOOT = window.VISA_ADMIN_BOOT || { apiBase: '/api/v1/admin/visa-bot', picName: 'Raiza' };
     const LS_OPEN = 'an_visa_admin_open_cols_v1';
     const LS_WIDTH = 'an_visa_admin_col_width_v1';
+    const LS_TOKEN = 'an_visa_admin_token_v1';
 
+    let authToken = localStorage.getItem(LS_TOKEN) || localStorage.getItem('token') || '';
+    let currentUser = null;
+    let pollTimer = null;
     let queueItems = [];
     const openColumns = new Map(); // token -> { lastMsgId, inquiry, el }
 
@@ -10,6 +14,48 @@
     const $emptyDeck = document.getElementById('emptyDeckBox');
     const $queueList = document.getElementById('queueList');
     const $badgeOpen = document.getElementById('openColumnsBadge');
+    const $loginGate = document.getElementById('visaLoginGate');
+    const $loginErr = document.getElementById('loginErrorBox');
+
+    function getAdminDisplayName() {
+        return (currentUser && currentUser.name) ? currentUser.name : BOOT.picName;
+    }
+
+    function showLoginError(msg) {
+        if (!msg) { $loginErr.classList.add('d-none'); $loginErr.textContent = ''; return; }
+        $loginErr.textContent = msg;
+        $loginErr.classList.remove('d-none');
+    }
+
+    function lockToLoginGate(reason) {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        authToken = '';
+        currentUser = null;
+        localStorage.removeItem(LS_TOKEN);
+        openColumns.forEach(function (st) { st.el.remove(); });
+        openColumns.clear();
+        queueItems = [];
+        updateDeckMeta();
+        document.getElementById('authUserPill').classList.add('d-none');
+        document.getElementById('btnAdminLogout').classList.add('d-none');
+        $loginGate.classList.remove('hidden');
+        if (reason) showLoginError(reason);
+    }
+
+    async function authFetch(url, options) {
+        const opts = options ? Object.assign({}, options) : {};
+        const headers = Object.assign({ 'Accept': 'application/json' }, opts.headers || {});
+        if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
+        opts.headers = headers;
+        const res = await fetch(url, opts);
+        if (res.status === 401 || res.status === 403) {
+            let msg = 'Sesi login berakhir atau tidak memiliki akses. Silakan login kembali.';
+            try { const errD = await res.clone().json(); if (errD && errD.message) msg = errD.message; } catch (e) {}
+            lockToLoginGate(msg);
+            throw new Error(msg);
+        }
+        return res;
+    }
 
     function esc(s) {
         return String(s || '').replace(/[&<>"']/g, function (c) {
@@ -46,7 +92,7 @@
         const md = document.getElementById('filterMode').value;
         const kw = document.getElementById('queueSearch').value.trim();
         const url = BOOT.apiBase + '/sessions?status=' + encodeURIComponent(st) + '&mode=' + encodeURIComponent(md) + '&search=' + encodeURIComponent(kw);
-        const res = await fetch(url);
+        const res = await authFetch(url);
         const data = await res.json();
         if (!data.status) return;
         queueItems = data.sessions || [];
@@ -186,7 +232,7 @@
         const state = openColumns.get(token);
         if (!state) return;
         const after = incremental ? state.lastMsgId : 0;
-        const res = await fetch(BOOT.apiBase + '/sessions/' + encodeURIComponent(token) + '/messages?after_id=' + after + '&mark_read=' + (incremental ? '0' : '1'));
+        const res = await authFetch(BOOT.apiBase + '/sessions/' + encodeURIComponent(token) + '/messages?after_id=' + after + '&mark_read=' + (incremental ? '0' : '1'));
         const d = await res.json();
         if (!d.status) return;
         updateColumnMeta(state, d.inquiry);
@@ -226,15 +272,15 @@
             updateDeckMeta();
         });
         col.querySelector('.col-status-sel').addEventListener('change', async function (e) {
-            await fetch(BOOT.apiBase + '/sessions/' + encodeURIComponent(state.token) + '/status', {
+            await authFetch(BOOT.apiBase + '/sessions/' + encodeURIComponent(state.token) + '/status', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: e.target.value })
             });
             fetchQueue();
         });
         col.querySelector('.col-takeover-chk').addEventListener('change', async function (e) {
-            const res = await fetch(BOOT.apiBase + '/sessions/' + encodeURIComponent(state.token) + '/takeover', {
+            const res = await authFetch(BOOT.apiBase + '/sessions/' + encodeURIComponent(state.token) + '/takeover', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ human_takeover: e.target.checked, admin_name: BOOT.picName })
+                body: JSON.stringify({ human_takeover: e.target.checked, admin_name: getAdminDisplayName() })
             });
             const d = await res.json();
             if (d.status) { updateColumnMeta(state, d.inquiry); fetchQueue(); }
@@ -251,9 +297,9 @@
             const text = inp.value.trim();
             if (!text) return;
             inp.value = '';
-            const res = await fetch(BOOT.apiBase + '/sessions/' + encodeURIComponent(state.token) + '/reply', {
+            const res = await authFetch(BOOT.apiBase + '/sessions/' + encodeURIComponent(state.token) + '/reply', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: text, admin_name: BOOT.picName })
+                body: JSON.stringify({ message: text, admin_name: getAdminDisplayName() })
             });
             const d = await res.json();
             if (d.status) {
@@ -277,7 +323,7 @@
             { name: 'Travel Al-Mabrur', msg: 'Visa + Bus 45 pax bisa kurang?' }
         ];
         const pick = samples[Math.floor(Math.random() * samples.length)];
-        const res = await fetch(BOOT.apiBase + '/demo-session', {
+        const res = await authFetch(BOOT.apiBase + '/demo-session', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ customer_name: pick.name + ' #' + Math.floor(Math.random() * 90 + 10), message: pick.msg })
         });
@@ -296,7 +342,7 @@
     }
 
     async function loadSettings() {
-        const res = await fetch(BOOT.apiBase + '/settings');
+        const res = await authFetch(BOOT.apiBase + '/settings');
         const d = await res.json();
         if (!d.status) return;
         const $cfg = document.getElementById('configFieldsContainer');
@@ -342,7 +388,7 @@
             + '<td><button type="button" class="btn btn-xs btn-outline-danger py-0 px-1 t-del"><i class="fa-solid fa-trash"></i></button></td>';
         tr.querySelector('.t-del').addEventListener('click', async function () {
             const id = tr.getAttribute('data-tier-id');
-            if (id) await fetch(BOOT.apiBase + '/bus-tiers/' + id, { method: 'DELETE' });
+            if (id) await authFetch(BOOT.apiBase + '/bus-tiers/' + id, { method: 'DELETE' });
             tr.remove();
         });
         document.getElementById('busTiersTbody').appendChild(tr);
@@ -367,7 +413,7 @@
                 is_active: tr.querySelector('.t-act').checked
             });
         });
-        const res = await fetch(BOOT.apiBase + '/settings', {
+        const res = await authFetch(BOOT.apiBase + '/settings', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ configs: configs, bus_tiers: bus_tiers })
         });
         const d = await res.json();
@@ -423,7 +469,14 @@
         Swal.fire({ icon: 'success', title: 'Disalin!', text: 'Teks broadcast siap tempel ke grup WA.', timer: 1400, showConfirmButton: false });
     });
 
-    (async function boot() {
+    async function enterWorkspace(user) {
+        currentUser = user;
+        showLoginError('');
+        $loginGate.classList.add('hidden');
+        document.getElementById('authUserName').textContent = (user && user.name) ? user.name : 'Admin';
+        document.getElementById('authUserPill').classList.remove('d-none');
+        document.getElementById('btnAdminLogout').classList.remove('d-none');
+
         await fetchQueue();
         try {
             const saved = JSON.parse(localStorage.getItem(LS_OPEN) || '[]');
@@ -433,9 +486,83 @@
                 }
             }
         } catch (e) {}
-        setInterval(function () {
-            fetchQueue();
-            openColumns.forEach(function (_, tok) { refreshColumn(tok, true); });
+
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(function () {
+            if (!authToken) return;
+            fetchQueue().catch(function () {});
+            openColumns.forEach(function (_, tok) { refreshColumn(tok, true).catch(function () {}); });
         }, 4500);
+    }
+
+    document.getElementById('btnTogglePw').addEventListener('click', function () {
+        const pw = document.getElementById('loginPassword');
+        const icon = this.querySelector('i');
+        const show = pw.type === 'password';
+        pw.type = show ? 'text' : 'password';
+        icon.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+    });
+
+    document.getElementById('visaLoginForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        showLoginError('');
+        const btn = document.getElementById('btnLoginSubmit');
+        const email = document.getElementById('loginEmail').value.trim();
+        const password = document.getElementById('loginPassword').value;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Memverifikasi...';
+        try {
+            const res = await fetch(BOOT.apiBase + '/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({ email: email, password: password })
+            });
+            const d = await res.json();
+            if (!res.ok || !d.status || !d.access_token) {
+                showLoginError((d && d.message) || 'Email atau password salah.');
+                return;
+            }
+            authToken = d.access_token;
+            localStorage.setItem(LS_TOKEN, authToken);
+            document.getElementById('loginPassword').value = '';
+            await enterWorkspace(d.user);
+        } catch (err) {
+            showLoginError('Gagal menghubungi server login. Coba lagi.');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-right-to-bracket me-1"></i>Masuk ke Multi-Chat Workspace';
+        }
+    });
+
+    document.getElementById('btnAdminLogout').addEventListener('click', async function () {
+        try {
+            if (authToken) {
+                await fetch(BOOT.apiBase + '/logout', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + authToken, 'Accept': 'application/json' }
+                });
+            }
+        } catch (e) {}
+        lockToLoginGate('');
+    });
+
+    (async function boot() {
+        if (!authToken) {
+            $loginGate.classList.remove('hidden');
+            return;
+        }
+        try {
+            const res = await fetch(BOOT.apiBase + '/me', {
+                headers: { 'Authorization': 'Bearer ' + authToken, 'Accept': 'application/json' }
+            });
+            const d = await res.json();
+            if (res.ok && d.status && d.user) {
+                await enterWorkspace(d.user);
+            } else {
+                lockToLoginGate('');
+            }
+        } catch (e) {
+            lockToLoginGate('');
+        }
     })();
 })();

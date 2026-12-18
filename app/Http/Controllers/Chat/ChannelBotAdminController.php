@@ -326,13 +326,23 @@ class ChannelBotAdminController extends Controller
         }
 
         if ($ch === 'hotel') {
+            app(\App\Services\Chat\HotelSalesChatService::class)->ensureDefaults();
             $kw = trim((string) $request->query('search', ''));
             $q = HotelRateOffer::query();
             if ($kw !== '') {
-                $q->where('hotel_name', 'like', '%' . $kw . '%')->orWhere('city', 'like', '%' . $kw . '%');
+                $q->where('hotel_name', 'like', '%' . $kw . '%')->orWhere('city', 'like', '%' . $kw . '%')->orWhere('area_zone', 'like', '%' . $kw . '%');
             }
             $offers = $q->orderByDesc('updated_at')->limit(120)->get();
-            return response()->json(['status' => true, 'channel' => 'hotel', 'offers' => $offers, 'meta' => $this->hotelQuery->getMetaSummary()]);
+            $orders = Schema::hasTable('hotel_chat_orders') ? \App\Models\Chat\HotelChatOrder::orderByDesc('id')->limit(60)->get() : [];
+            $salesConfigs = Schema::hasTable('hotel_sales_configs') ? \App\Models\Chat\HotelSalesConfig::orderBy('id')->get() : [];
+            return response()->json([
+                'status'        => true,
+                'channel'       => 'hotel',
+                'offers'        => $offers,
+                'orders'        => $orders,
+                'sales_configs' => $salesConfigs,
+                'meta'          => $this->hotelQuery->getMetaSummary(),
+            ]);
         }
 
         $kw = trim((string) $request->query('search', ''));
@@ -373,16 +383,46 @@ class ChannelBotAdminController extends Controller
         }
 
         if ($ch === 'hotel') {
+            if ($request->filled('order_id')) {
+                $upd = [];
+                if ($request->filled('order_status')) {
+                    $upd['status'] = (string) $request->input('order_status');
+                }
+                if ($request->has('invoice_number')) {
+                    $upd['invoice_number'] = trim((string) $request->input('invoice_number')) ?: null;
+                }
+                \App\Models\Chat\HotelChatOrder::where('id', (int) $request->input('order_id'))->update($upd);
+                return response()->json(['status' => true, 'message' => 'Status order hotel diperbarui']);
+            }
+            if ($request->has('sales_configs') && is_array($request->input('sales_configs'))) {
+                foreach ($request->input('sales_configs') as $k => $v) {
+                    $row = \App\Models\Chat\HotelSalesConfig::where('config_key', $k)->first();
+                    if ($row) {
+                        if ($row->unit === 'TEXT') {
+                            $row->text_value = trim((string) $v);
+                        } else {
+                            $row->numeric_value = (float) $v;
+                        }
+                        $row->save();
+                    }
+                }
+                return response()->json(['status' => true, 'message' => 'Pengaturan jualan hotel disimpan']);
+            }
             $id = $request->input('id');
             $data = [
-                'hotel_name'     => trim((string) $request->input('hotel_name', '')),
-                'city'           => strtoupper((string) $request->input('city', 'MADINAH')),
-                'season_period'  => trim((string) $request->input('season_period', '1448H')),
-                'rate_dbl_sar'   => (float) $request->input('rate_dbl_sar', 0),
-                'rate_trpl_sar'  => (float) $request->input('rate_trpl_sar', 0),
-                'rate_quad_sar'  => (float) $request->input('rate_quad_sar', 0),
-                'rate_quint_sar' => (float) $request->input('rate_quint_sar', 0),
-                'notes'          => trim((string) $request->input('notes', '')) ?: null,
+                'hotel_name'       => trim((string) $request->input('hotel_name', '')),
+                'city'             => strtoupper((string) $request->input('city', 'MAKKAH')),
+                'area_zone'        => strtoupper(trim((string) $request->input('area_zone', ''))) ?: null,
+                'season_period'    => trim((string) $request->input('season_period', 'Reguler 1448H')),
+                'meal_plan'        => strtoupper(trim((string) $request->input('meal_plan', 'FB'))),
+                'season_category'  => strtoupper(trim((string) $request->input('season_category', 'REGULER'))),
+                'rate_dbl_sar'     => (float) $request->input('rate_dbl_sar', 0),
+                'rate_trpl_sar'    => (float) $request->input('rate_trpl_sar', 0),
+                'rate_quad_sar'    => (float) $request->input('rate_quad_sar', 0),
+                'rate_quint_sar'   => (float) $request->input('rate_quint_sar', 0),
+                'rate_dbl_ro_sar'  => (float) $request->input('rate_dbl_ro_sar', 0),
+                'max_discount_sar' => (float) $request->input('max_discount_sar', 5),
+                'notes'            => trim((string) $request->input('notes', '')) ?: null,
             ];
             if ($data['hotel_name'] === '') {
                 return response()->json(['status' => false, 'message' => 'Nama hotel wajib diisi'], 422);

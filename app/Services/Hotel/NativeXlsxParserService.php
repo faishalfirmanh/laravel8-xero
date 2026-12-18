@@ -192,7 +192,7 @@ class NativeXlsxParserService
 
         $parsed = strtotime($str);
         if ($parsed !== false) {
-            return $validateYear(gmdate('Y-m-d', $parsed));
+            return $validateYear(date('Y-m-d', $parsed));
         }
         return null;
     }

@@ -164,6 +164,18 @@
                     showToast('Pesan diterima — Admin sedang menangani chat Anda secara langsung.');
                 }
             } else {
+                appendMessage('bot', (res && res.message) ? res.message : 'Terjadi kendala saat memproses pesan.', null);
+            }
+        })
+        .catch(function () {
+            typing.remove();
+            appendMessage('bot', 'Koneksi ke server an.alhidayah.id gagal. Silakan coba lagi.', null);
+        })
+        .finally(function () {
+            if (elBtnSend) elBtnSend.disabled = false;
+            if (elInput) elInput.focus();
+        });
+    }
 
     function statusBadge(st) {
         var up = String(st || '-').toUpperCase();
@@ -225,13 +237,6 @@
         return renderMoreCards(p, box);
     }
 
-                appendMessage('bot', (res && res.message) ? res.message : 'Terjadi kendala saat memproses pesan.', null);
-            }
-        })
-        .catch(function () {
-            typing.remove();
-            appendMessage('bot', 'Koneksi ke server an.alhidayah.id gagal. Silakan coba lagi.', null);
-
     function renderMoreCards(p, box) {
         if (p.type === 'b2b_history' && p.items) {
             var tr = p.items.map(function (r) {
@@ -266,6 +271,75 @@
             return box;
         }
 
+        if (p.type === 'hotel_sales_quote' && p.quote) {
+            var q = p.quote;
+            var dt = q.check_in_label ? ('IN ' + esc(q.check_in_label) + ' - ' + esc(q.check_out_label) + ' (' + esc(q.nights) + 'N)') : (esc(q.nights) + ' Malam');
+            box.innerHTML =
+                '<div class="rich-header"><div class="rich-title">🏨 ' + esc(q.hotel_name) + '</div><span class="status-tag st-ok">' + esc(q.city) + (q.area_zone && q.area_zone !== '-' ? (' · ' + esc(q.area_zone)) : '') + '</span></div>' +
+                '<div class="price-hero"><div><div style="font-size:10.5px;opacity:.9;">RATE PER KAMAR / MALAM</div><div class="val">' + sar(q.final_rate_sar || q.rate_per_night_sar) + '</div></div>' +
+                '<div style="font-size:11px;text-align:right;">Total: <b>' + sar(q.total_sar) + '</b><br>Est: ' + rp(q.total_idr) + '</div></div>' +
+                '<div class="mini-grid"><div class="mini-box"><div class="lbl">Jadwal / Durasi</div><div class="v">' + dt + '</div></div>' +
+                '<div class="mini-box"><div class="lbl">Kamar & Meal</div><div class="v">' + esc(q.rooms_qty) + ' ' + esc(q.room_type) + ' ' + esc(q.meal_plan) + '</div></div></div>' +
+                '<div class="card-actions">' +
+                '<button type="button" class="btn-outline" data-act="deal">✅ Saya Ambil</button>' +
+                '<button type="button" class="btn-outline" data-act="nego">💬 Nego / Less</button>' +
+                '<button type="button" class="btn-outline" data-act="upg">🛏️ Upgrade Double</button>' +
+                '<button type="button" class="btn-outline" data-act="cpwa">📋 Salin WA</button></div>';
+            box.querySelector('[data-act="deal"]').addEventListener('click', function () { sendChatMessage('Ok saya ambil, tolong buatkan invoicenya'); });
+            box.querySelector('[data-act="nego"]').addEventListener('click', function () { sendChatMessage('Bisa kurang / less sedikit mbak?'); });
+            box.querySelector('[data-act="upg"]').addEventListener('click', function () { sendChatMessage('Upgrade kamar ' + q.hotel_name + ' ' + q.nights + ' malam ke double berapa?'); });
+            box.querySelector('[data-act="cpwa"]').addEventListener('click', function () { copyText(q.wa_text || ''); });
+            return box;
+        }
+
+        if (p.type === 'hotel_upgrade' && p.upgrade) {
+            var u = p.upgrade;
+            var rm = u.room_rates;
+            var rmHtml = rm ? ('<div class="mini-grid"><div class="mini-box"><div class="lbl">1 Kamar DOUBLE FB</div><div class="v">' + sar(rm.rate_dbl_sar) + '/mlm</div></div><div class="mini-box"><div class="lbl">Total ' + esc(u.hotel_1_nights) + 'N Double</div><div class="v">' + sar(rm.dbl_total_sar) + '</div></div></div>') : '';
+            box.innerHTML =
+                '<div class="rich-header"><div class="rich-title">🛏️ Upgrade Kamar — ' + esc(u.hotel_1_name) + ' (' + esc(u.hotel_1_nights) + 'N)</div></div>' +
+                '<div class="mini-grid"><div class="mini-box"><div class="lbl">Upgrade Quad→Triple / pax</div><div class="v" style="color:#075e54;">+' + rp(u.upgrade_triple_idr) + '</div></div>' +
+                '<div class="mini-box"><div class="lbl">Upgrade Quad→Double / pax</div><div class="v" style="color:#075e54;">+' + rp(u.upgrade_double_idr) + '</div></div></div>' + rmHtml +
+                '<div class="card-actions"><button type="button" class="btn-outline" data-act="deal-u">✅ Pesan Upgrade Ini</button><button type="button" class="btn-outline" data-act="cp-u">📋 Salin WA</button></div>';
+            box.querySelector('[data-act="deal-u"]').addEventListener('click', function () { sendChatMessage('Ok saya ambil upgrade kamar ini, tolong proses'); });
+            box.querySelector('[data-act="cp-u"]').addEventListener('click', function () { copyText(u.wa_text || ''); });
+            return box;
+        }
+
+        if (p.type === 'hotel_ramadhan_list' && p.items && p.items.length) {
+            var rRows = p.items.map(function (it) {
+                return '<tr><td><b>' + esc(it.hotel_name) + '</b><br><span style="color:#64748b;">' + esc(it.area_zone) + ' · ' + esc(it.season_period) + '</span></td>' +
+                    '<td><b>' + sar(it.rate_quad_sar) + '</b>' + (it.is_package_rate ? ' <span class="status-tag st-warn">Paket</span>' : '/mlm') + '<br><span style="color:#64748b;">' + rp(it.est_quad_idr) + '</span></td></tr>';
+            }).join('');
+            box.innerHTML = '<div class="rich-header"><div class="rich-title">🌙 ' + esc(p.title || 'Tarif Hotel Ramadhan') + '</div></div>' +
+                '<table class="data-table"><thead><tr><th>Hotel / Zona / Periode</th><th>Quad (Iftar & Sahour)</th></tr></thead><tbody>' + rRows + '</tbody></table>';
+            return box;
+        }
+
+        if (p.type === 'hotel_addons' && p.addons && p.addons.length) {
+            var aRows = p.addons.map(function (a) {
+                return '<tr><td><b>' + esc(a.name) + '</b><br><span style="color:#64748b;">' + esc(a.note) + '</span></td><td><b>' + esc(a.price) + '</b>' + (a.est_idr > 0 ? ('<br><span style="color:#64748b;">' + rp(a.est_idr) + '</span>') : '') + '</td></tr>';
+            }).join('');
+            box.innerHTML = '<div class="rich-header"><div class="rich-title">✨ Layanan Tambahan Hotel & Saudi</div></div>' +
+                '<table class="data-table"><thead><tr><th>Layanan</th><th>Tarif</th></tr></thead><tbody>' + aRows + '</tbody></table>' +
+                '<div class="card-actions"><button type="button" class="btn-outline" data-act="ask-adm">💬 Pesan via Admin Hotel</button></div>';
+            box.querySelector('[data-act="ask-adm"]').addEventListener('click', function () { sendChatMessage('Hubungi admin untuk pesan layanan tambahan'); });
+            return box;
+        }
+
+        if (p.type === 'hotel_order_confirmed' && p.order) {
+            var o = p.order;
+            box.innerHTML = '<div class="rich-header"><div class="rich-title">✅ Pesanan Tercatat #ORD-' + esc(o.id) + '</div><span class="status-tag st-warn">Menunggu Invoice</span></div>' +
+                '<div class="mini-grid"><div class="mini-box"><div class="lbl">Hotel</div><div class="v">' + esc(o.hotel_name) + ' (' + esc(o.city) + ')</div></div>' +
+                '<div class="mini-box"><div class="lbl">Total</div><div class="v">' + sar(o.total_sar) + ' (' + rp(o.total_idr) + ')</div></div></div>';
+            return box;
+        }
+
+        if (p.type === 'hotel_format_template' && p.template) {
+            box.innerHTML = '<div class="rich-header"><div class="rich-title">📋 Format Request Hotel</div><button type="button" class="btn-outline" data-act="cp-fmt">📋 Salin Format</button></div><div class="wa-pre">' + esc(p.template) + '</div>';
+            box.querySelector('[data-act="cp-fmt"]').addEventListener('click', function () { copyText(p.template); });
+            return box;
+        }
         if (p.type === 'hotel_rates' && p.rates && p.rates.items && p.rates.items.length) {
             var rt = p.rates;
             var rows = rt.items.map(function (it) {
@@ -289,6 +363,12 @@
             var zRows = p.items.map(function (z) {
                 return '<tr><td>' + esc(z.ziarah_date || '-') + '</td><td><b>' + esc(z.group_name) + '</b></td><td>' + esc(z.destination_name) + '</td><td>' + esc(z.pax_count) + ' pax</td><td>' + statusBadge(z.status) + '</td></tr>';
             }).join('');
+            box.innerHTML = '<div class="rich-header"><div class="rich-title">🕌 Jadwal Ziarah Tambahan</div></div><table class="data-table"><thead><tr><th>Tgl</th><th>Grup</th><th>Tujuan</th><th>Pax</th><th>Status</th></tr></thead><tbody>' + zRows + '</tbody></table>';
+            return box;
+        }
+
+        return renderTicketCards(p, box);
+    }
 
     function renderTicketCards(p, box) {
         if (p.type === 'ticket_rates' && p.rates && p.rates.length) {
@@ -417,30 +497,42 @@
         });
     }
 
-    var btnHGroup = document.getElementById('btnHotelSearchGroup');
-    if (btnHGroup) {
-        btnHGroup.addEventListener('click', function () {
-            var q = (document.getElementById('hotelQuickSearch') || {}).value || '';
-            closeCalcModal();
-            sendChatMessage(q.trim() ? ('Cek alokasi grup ' + q.trim()) : 'Cek alokasi grup terbaru');
-        });
-    }
     var btnHEst = document.getElementById('btnHotelEstimate');
     if (btnHEst) {
         btnHEst.addEventListener('click', function () {
-            var nm = (document.getElementById('hotelEstName') || {}).value || '';
-            var rm = (document.getElementById('hotelEstRooms') || {}).value || '10';
+            var nm = ((document.getElementById('hotelEstName') || {}).value || '').trim();
+            var dtIn = ((document.getElementById('hotelEstIn') || {}).value || '').trim();
+            var dtOut = ((document.getElementById('hotelEstOut') || {}).value || '').trim();
+            var rm = (document.getElementById('hotelEstRooms') || {}).value || '2';
             var nt = (document.getElementById('hotelEstNights') || {}).value || '4';
             var tp = (document.getElementById('hotelEstType') || {}).value || 'QUAD';
+            var ml = (document.getElementById('hotelEstMeal') || {}).value || 'FB';
+            var datePart = (dtIn && dtOut) ? ('in ' + dtIn + ' - ' + dtOut) : (nt + ' malam');
             closeCalcModal();
-            sendChatMessage('Estimasi harga hotel ' + nm.trim() + ' ' + nt + ' malam ' + rm + ' kamar ' + tp);
+            sendChatMessage((nm || 'Hotel Makkah') + ' ' + datePart + ' ' + rm + ' kamar ' + tp + ' ' + ml);
         });
     }
-    var btnHDay = document.getElementById('btnHotelDailyWa');
-    if (btnHDay) {
-        btnHDay.addEventListener('click', function () {
+    var btnHUpg = document.getElementById('btnHotelUpgrade');
+    if (btnHUpg) {
+        btnHUpg.addEventListener('click', function () {
+            var nm = ((document.getElementById('hotelEstName') || {}).value || '').trim() || 'Matheer Jiwar';
+            var nt = (document.getElementById('hotelEstNights') || {}).value || '5';
             closeCalcModal();
-            sendChatMessage('Laporan check-in hari ini');
+            sendChatMessage('Upgrade kamar ' + nm + ' ' + nt + ' malam ke double');
+        });
+    }
+    var btnHRam = document.getElementById('btnHotelRamadhan');
+    if (btnHRam) {
+        btnHRam.addEventListener('click', function () {
+            closeCalcModal();
+            sendChatMessage('Tarif Ramadhan Ajyad 10 hari terakhir');
+        });
+    }
+    var btnHAdd = document.getElementById('btnHotelAddons');
+    if (btnHAdd) {
+        btnHAdd.addEventListener('click', function () {
+            closeCalcModal();
+            sendChatMessage('Layanan tambahan hotel (RO ke FB, Extra Bed, Ziarah)');
         });
     }
 
@@ -518,18 +610,4 @@
     }
 
     initChat();
-
-            box.innerHTML = '<div class="rich-header"><div class="rich-title">🕌 Jadwal Ziarah Tambahan</div></div><table class="data-table"><thead><tr><th>Tgl</th><th>Grup</th><th>Tujuan</th><th>Pax</th><th>Status</th></tr></thead><tbody>' + zRows + '</tbody></table>';
-            return box;
-        }
-
-        return renderTicketCards(p, box);
-    }
-
-        })
-        .finally(function () {
-            if (elBtnSend) elBtnSend.disabled = false;
-            if (elInput) elInput.focus();
-        });
-    }
 })();

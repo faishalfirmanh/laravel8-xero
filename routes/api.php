@@ -978,45 +978,7 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
         }
     });
 
-    // 10. Check Existing Users & Password Diagnosis (Secured with KEY_PUBLIC_MIDDLEWARE)
-    Route::get('/check-users/{token}', function ($token) {
-        if ($token !== 'TubrukGajah2019#') {
-            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
-        }
-        $users = \App\Models\User::all(['id', 'name', 'email', 'ket_role', 'password']);
-        $diagnostics = [];
-        $testPasswords = ['wwwfacebookcom1A', 'HotelNamiroh2026*', 'password', 'password123', 'admin', 'admin123', 'Mojokerto123'];
-
-        foreach ($users as $u) {
-            $matchedPw = null;
-            foreach ($testPasswords as $pw) {
-                if (\Illuminate\Support\Facades\Hash::check($pw, $u->password)) {
-                    $matchedPw = $pw;
-                    break;
-                }
-            }
-            $roles = \Illuminate\Support\Facades\DB::table('role_users')
-                ->join('master_role_users', 'role_users.role_id', '=', 'master_role_users.id')
-                ->where('role_users.user_id', $u->id)
-                ->pluck('master_role_users.nama_role')
-                ->toArray();
-
-            $diagnostics[] = [
-                'id' => $u->id,
-                'name' => $u->name,
-                'email' => $u->email,
-                'ket_role' => $u->ket_role,
-                'matched_pw' => $matchedPw,
-                'roles' => $roles,
-            ];
-        }
-
-        return response()->json([
-            'status' => true,
-            'total' => count($diagnostics),
-            'data' => $diagnostics,
-        ]);
-    });
+    // [REMOVED] Diagnostic password check endpoint removed for production security.
 
 
     Route::get('/finance/suppliers', [HotelFinanceController::class, 'suppliersList']);
@@ -1091,16 +1053,22 @@ Route::prefix('v1/chat/visa')->group(function () {
 });
 
 Route::prefix('v1/admin/visa-bot')->group(function () {
-    Route::get('/sessions', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'listSessions']);
-    Route::get('/sessions/{sessionToken}/messages', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'getSessionMessages']);
-    Route::post('/sessions/{sessionToken}/reply', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'sendAdminReply']);
-    Route::post('/sessions/{sessionToken}/takeover', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'toggleTakeover']);
-    Route::post('/sessions/{sessionToken}/status', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'updateInquiryStatus']);
-    Route::post('/demo-session', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'createDemoSession']);
-    Route::get('/settings', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'getSettings']);
-    Route::post('/settings', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'saveSettings']);
-    Route::delete('/bus-tiers/{id}', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'deleteBusTier']);
-    Route::get('/broadcast-promo', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'getBroadcastPromo']);
+    Route::post('/login', [\App\Http\Controllers\Chat\VisaBotAdminAuthController::class, 'login']);
+
+    Route::middleware(['auth:sanctum', \App\Http\Middleware\EnsureVisaBotAdmin::class])->group(function () {
+        Route::get('/me', [\App\Http\Controllers\Chat\VisaBotAdminAuthController::class, 'me']);
+        Route::post('/logout', [\App\Http\Controllers\Chat\VisaBotAdminAuthController::class, 'logout']);
+        Route::get('/sessions', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'listSessions']);
+        Route::get('/sessions/{sessionToken}/messages', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'getSessionMessages']);
+        Route::post('/sessions/{sessionToken}/reply', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'sendAdminReply']);
+        Route::post('/sessions/{sessionToken}/takeover', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'toggleTakeover']);
+        Route::post('/sessions/{sessionToken}/status', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'updateInquiryStatus']);
+        Route::post('/demo-session', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'createDemoSession']);
+        Route::get('/settings', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'getSettings']);
+        Route::post('/settings', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'saveSettings']);
+        Route::delete('/bus-tiers/{id}', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'deleteBusTier']);
+        Route::get('/broadcast-promo', [\App\Http\Controllers\Chat\VisaBotAdminController::class, 'getBroadcastPromo']);
+    });
 });
 
 Route::post('/v1/webhook/fonnte/visa', [\App\Http\Controllers\Chat\FonnteVisaWebhookController::class, 'handleWebhook']);

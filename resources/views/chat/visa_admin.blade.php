@@ -7,9 +7,38 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <link href="{{ asset('css/visa_chat.css') }}?v=20261217" rel="stylesheet">
+    <link href="{{ asset('css/visa_chat.css') }}?v=20261217b" rel="stylesheet">
 </head>
 <body class="visa-admin-body">
+    <!-- FULL-SCREEN LOGIN GATE (WAJIB LOGIN OWNER, TIM VISA, & CS UMUM) -->
+    <div class="visa-login-gate" id="visaLoginGate">
+        <div class="visa-login-card">
+            <div class="visa-login-logo"><i class="fa-solid fa-passport"></i></div>
+            <h5 class="fw-bold text-center mb-1">Login Admin Visa Bot</h5>
+            <p class="text-muted text-center small mb-3">{{ $companyName }} · Khusus Owner, Tim Visa & CS</p>
+            <div class="alert alert-danger py-2 px-3 small d-none" id="loginErrorBox"></div>
+            <form id="visaLoginForm" autocomplete="on">
+                <div class="mb-3">
+                    <label class="form-label small fw-bold mb-1">Email Akun an.alhidayah.id</label>
+                    <input type="email" id="loginEmail" class="form-control" placeholder="contoh: cs@mail.com / owner@..." required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold mb-1">Password</label>
+                    <div class="input-group">
+                        <input type="password" id="loginPassword" class="form-control" placeholder="Masukkan password akun Anda" required>
+                        <button type="button" class="btn btn-outline-secondary" id="btnTogglePw" tabindex="-1"><i class="fa-regular fa-eye"></i></button>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success w-100 fw-bold py-2" id="btnLoginSubmit">
+                    <i class="fa-solid fa-right-to-bracket me-1"></i>Masuk ke Multi-Chat Workspace
+                </button>
+            </form>
+            <div class="text-center mt-3">
+                <a href="{{ url('/chat-visa') }}" class="small text-decoration-none text-muted"><i class="fa-solid fa-arrow-left me-1"></i>Kembali ke Halaman Chat Publik</a>
+            </div>
+        </div>
+    </div>
+
     <div class="topbar">
         <div class="d-flex align-items-center gap-2">
             <button class="btn btn-sm btn-outline-light" id="btnToggleSidebar"><i class="fa-solid fa-bars"></i></button>
@@ -23,6 +52,8 @@
             <button class="btn btn-outline-light" data-pane="pane-settings"><i class="fa-solid fa-sliders me-1"></i>Tarif & Pax</button>
             <button class="btn btn-outline-light" data-pane="pane-broadcast"><i class="fa-brands fa-whatsapp me-1"></i>Broadcast</button>
             <a href="{{ url('/chat-visa') }}" target="_blank" class="btn btn-warning btn-sm fw-bold text-dark"><i class="fa-solid fa-arrow-up-right-from-square me-1"></i>Web Chat</a>
+            <span class="auth-user-pill d-none" id="authUserPill"><i class="fa-solid fa-user-shield text-warning"></i><span id="authUserName">-</span></span>
+            <button class="btn btn-danger btn-sm fw-bold d-none" id="btnAdminLogout" title="Keluar"><i class="fa-solid fa-right-from-bracket"></i></button>
         </div>
     </div>
 
@@ -111,6 +142,6 @@
         </div>
     </div>
     <script>window.VISA_ADMIN_BOOT = { apiBase: "{{ url('/api/v1/admin/visa-bot') }}", picName: @json($picName), picPhone: @json($picPhone) };</script>
-    <script src="{{ asset('js/visa_admin.js') }}?v=20261217"></script>
+    <script src="{{ asset('js/visa_admin.js') }}?v=20261217b"></script>
 </body>
 </html>

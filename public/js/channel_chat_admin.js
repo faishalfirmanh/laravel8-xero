@@ -114,7 +114,7 @@
             + '<div class="chat-col-footer">'
             + '  <div class="quick-chip-bar">'
             + (BOOT.channel === 'hotel'
-                ? '<button type="button" class="quick-chip" data-qr="Baik, kami cek dulu ketersediaan kamar & konfirmasi hotelnya ya.">Cek Kamar</button><button type="button" class="quick-chip" data-qr="Reservasi kamar sudah CONFIRMED, voucher sedang kami siapkan.">Confirmed</button><button type="button" class="quick-chip" data-qr="Mohon kirimkan daftar rooming list & tanggal check-in pastinya.">Minta Rooming</button>'
+                ? '<button type="button" class="quick-chip" data-qr="Waalaikumsalam nggih Bapak/Ibu, saya cek dulu ketersediaan & harga terbarunya ngge 🙏">Cek Ketersediaan</button><button type="button" class="quick-chip" data-qr="Alhamdulillah available nggih, berikut harga terbarunya. Pripun apakah berkenan?">Available</button><button type="button" class="quick-chip" data-qr="Baik Bapak/Ibu, saya terbitkan invoicenya dulu ngge. Dibantu pembayarannya nanti langsung kami ajukan hotelnya 🙏">Terbitkan Inv</button><button type="button" class="quick-chip" data-qr="Mohon dibantu share schedule flight & manifest jamaahnya untuk kami setorkan ke hotel ngge 🙏">Minta Manifest</button>'
                 : (BOOT.channel === 'ticketonly'
                     ? '<button type="button" class="quick-chip" data-qr="Baik, kami cek dulu ketersediaan seat & PNR terbarunya ya.">Cek Seat/PNR</button><button type="button" class="quick-chip" data-qr="Seat tersedia, DP block seat Rp 3.000.000/pax untuk penguncian.">Info DP Seat</button><button type="button" class="quick-chip" data-qr="Invoice tiket sudah kami cek, silakan lanjutkan pelunasan.">Konfirmasi Inv</button>'
                     : '<button type="button" class="quick-chip" data-qr="Baik, estimasi paket sudah kami terima. Ada penyesuaian hotel/maskapai?">Follow-up Quote</button><button type="button" class="quick-chip" data-qr="Untuk lock seat & harga, DP block seat Rp 3.000.000/pax ya Bapak/Ibu.">Info DP B2B</button><button type="button" class="quick-chip" data-qr="Siap, kami bantu hitung ulang harga spesial grup Anda.">Nego Harga</button>'))
@@ -195,6 +195,50 @@
         }
     }
 
+    function formatPayloadPreview(p) {
+        if (!p || !p.type) return '';
+        if (p.type === 'b2b_quotation' && p.quotation) {
+            var q = p.quotation;
+            return '<div class="mt-1 p-2 rounded bg-white border small"><b>QUAD: ' + rp(q.price_quad_idr) + '</b> · TPL +' + rp(q.upgrade_triple_idr) + ' · DBL +' + rp(q.upgrade_double_idr) + '<br>' + esc(q.pax_per_bus) + 'p/' + esc(q.duration_days) + 'H · ' + esc(q.airline_route) + '<br>' + esc(q.hotel_1_name) + ' (' + esc(q.hotel_1_nights) + 'N) + ' + esc(q.hotel_2_name) + ' (' + esc(q.hotel_2_nights) + 'N)</div>';
+        }
+        if (p.type === 'hotel_sales_quote' && p.quote) {
+            var hq = p.quote;
+            return '<div class="mt-1 p-2 rounded bg-white border small"><b>' + esc(hq.hotel_name) + '</b> (' + esc(hq.rooms_qty) + ' ' + esc(hq.room_type) + ' ' + esc(hq.meal_plan) + ' × ' + esc(hq.nights) + 'N)<br>Rate: <b>SAR ' + esc(hq.final_rate_sar || hq.rate_per_night_sar) + '</b> · Total: <b>SAR ' + esc(hq.total_sar) + '</b> (' + rp(hq.total_idr) + ')</div>';
+        }
+        if (p.type === 'hotel_order_confirmed' && p.order) {
+            var ho = p.order;
+            return '<div class="mt-1 p-2 rounded bg-warning-subtle border border-warning small"><b>✅ ORDER #ORD-' + esc(ho.id) + ' (Pending Invoice)</b><br>' + esc(ho.hotel_name) + ' · ' + esc(ho.rooms_qty) + ' ' + esc(ho.room_type) + ' ' + esc(ho.meal_plan) + ' × ' + esc(ho.nights) + 'N · Total SAR ' + esc(ho.total_sar) + '</div>';
+        }
+        if (p.type === 'hotel_daily_wa' && p.report) {
+            return '<div class="mt-1 p-2 rounded bg-dark text-light font-monospace" style="font-size:10.5px;max-height:150px;overflow-y:auto;white-space:pre-wrap;">' + esc(p.report) + '</div>';
+        }
+        if (p.type === 'hotel_rates' && p.rates && p.rates.items && p.rates.items.length) {
+            var hLines = p.rates.items.slice(0, 5).map(function (it) {
+                return '• <b>' + esc(it.hotel_name) + '</b> (' + esc(it.city) + '): Q ' + it.rate_quad_sar + ' SAR → <b>' + rp(it.estimate_idr) + '</b>';
+            }).join('<br>');
+            return '<div class="mt-1 p-2 rounded bg-white border small">' + hLines + '</div>';
+        }
+        if (p.type === 'hotel_groups' && p.groups && p.groups.length) {
+            var gLines = p.groups.slice(0, 4).map(function (g) {
+                return '• <b>' + esc(g.group_name) + '</b> (' + esc(g.departure_date || '-') + ', ' + esc(g.total_pax) + 'p)';
+            }).join('<br>');
+            return '<div class="mt-1 p-2 rounded bg-white border small">' + gLines + '</div>';
+        }
+        if (p.type === 'ticket_rates' && p.rates && p.rates.length) {
+            var tLines = p.rates.slice(0, 5).map(function (r) {
+                return '• <b>' + esc(r.airline_name) + '</b> ' + esc(r.origin_airport || '') + ' (' + esc(r.period_label || '-') + '): <b>' + rp(r.sell_price_idr) + '</b>';
+            }).join('<br>');
+            return '<div class="mt-1 p-2 rounded bg-white border small">' + tLines + '</div>';
+        }
+        if (p.type === 'ticket_invoices' && p.invoices && p.invoices.length) {
+            var iLines = p.invoices.slice(0, 4).map(function (inv) {
+                return '• <b>' + esc(inv.invoice_number) + '</b> (' + esc(inv.status_label) + ') · Total ' + rp(inv.invoice_total) + ' · Sisa ' + rp(inv.remaining_due);
+            }).join('<br>');
+            return '<div class="mt-1 p-2 rounded bg-white border small">' + iLines + '</div>';
+        }
+        return '';
+    }
+
     function appendColMessages(entry, msgs) {
         if (!msgs || !msgs.length) return;
         var box = entry.el.querySelector('.chat-col-messages');
@@ -208,7 +252,8 @@
             var cls = m.sender === 'user' ? 'from-user' : (m.sender === 'admin' ? 'from-admin' : 'from-bot');
             row.className = 'msg-row ' + cls;
             var tag = m.sender === 'admin' ? '<div class="small fw-bold text-primary mb-1"><i class="fa-solid fa-user-tie me-1"></i>' + esc((m.payload && m.payload.admin_name) || BOOT.picName) + '</div>' : '';
-            row.innerHTML = '<div class="msg-bubble">' + tag + fmtWa(m.message_text || '') + '<div class="msg-meta">' + esc(m.created_at || '') + '</div></div>';
+            var extraHtml = m.sender === 'bot' ? formatPayloadPreview(m.payload) : '';
+            row.innerHTML = '<div class="msg-bubble">' + tag + fmtWa(m.message_text || '') + extraHtml + '<div class="msg-meta">' + esc(m.created_at || '') + '</div></div>';
             box.appendChild(row);
         });
         if (nearBottom) box.scrollTop = box.scrollHeight;
@@ -350,23 +395,47 @@
         });
     }
 
+    function buildHotelOrdersHtml(orders) {
+        var oRows = (orders || []).map(function (o) {
+            return '<tr><td><b>#ORD-' + o.id + '</b><br><small>' + esc(o.order_type) + '</small></td>'
+                + '<td><b>' + esc(o.customer_name || '-') + '</b><br><small>' + esc(o.customer_phone || '-') + '</small></td>'
+                + '<td><b>' + esc(o.hotel_name) + '</b> (' + esc(o.city) + ')<br><small>' + esc(o.rooms_qty) + ' ' + esc(o.room_type) + ' ' + esc(o.meal_plan) + ' × ' + esc(o.nights) + 'N</small></td>'
+                + '<td><b>SAR ' + Number(o.total_sar || 0).toLocaleString('id-ID') + '</b><br><small>' + rp(o.total_idr) + '</small></td>'
+                + '<td><select class="form-select form-select-sm h-ord-st" data-id="' + o.id + '">'
+                + ['deal_pending_invoice', 'invoiced', 'paid', 'negotiating', 'cancelled'].map(function (st) { return '<option value="' + st + '"' + (o.status === st ? ' selected' : '') + '>' + st + '</option>'; }).join('')
+                + '</select></td></tr>';
+        }).join('') || '<tr><td colspan="5" class="text-center text-muted py-2">Belum ada order masuk dari chat.</td></tr>';
+        return '<div class="card shadow-sm border-0 mb-3"><div class="card-header bg-warning text-dark d-flex justify-content-between align-items-center"><span class="fw-bold">Order Hotel Masuk (' + (orders || []).length + ')</span><a href="/travel/admin/transaksi/sales-inv-hotel" target="_blank" class="btn btn-sm btn-dark fw-bold">+ Terbitkan Invoice</a></div>'
+            + '<div class="card-body p-0" style="max-height:30vh;overflow-y:auto;"><table class="table table-sm table-striped align-middle mb-0"><thead class="table-light sticky-top"><tr><th>Order</th><th>Customer</th><th>Hotel & Kamar</th><th>Total</th><th>Status</th></tr></thead><tbody>' + oRows + '</tbody></table></div></div>';
+    }
+
     function renderHotelManagePane(box, data) {
         var rows = (data.offers || []).map(function (o) {
-            return '<tr><td><b>' + esc(o.hotel_name) + '</b></td><td><span class="badge bg-info text-dark">' + esc(o.city) + '</span></td>'
-                + '<td>' + esc(o.season_period) + '</td><td>' + o.rate_dbl_sar + '</td><td>' + o.rate_trpl_sar + '</td><td><b>' + o.rate_quad_sar + '</b></td>'
+            return '<tr><td><b>' + esc(o.hotel_name) + '</b><br><small class="text-muted">' + esc(o.area_zone || '-') + ' · ' + esc(o.season_category || 'REGULER') + '</small></td>'
+                + '<td><span class="badge bg-info text-dark">' + esc(o.city) + '</span></td>'
+                + '<td>' + esc(o.season_period) + '</td><td>' + o.rate_dbl_sar + (Number(o.rate_dbl_ro_sar) > 0 ? (' / RO:' + o.rate_dbl_ro_sar) : '') + '</td><td>' + o.rate_trpl_sar + '</td><td><b>' + o.rate_quad_sar + '</b></td>'
                 + '<td><button class="btn btn-xs btn-outline-danger btn-del-item" data-id="' + o.id + '"><i class="fa-solid fa-trash"></i></button></td></tr>';
         }).join('');
-        box.innerHTML = '<div class="card shadow-sm border-0 mb-3"><div class="card-header bg-dark text-white fw-bold">Tambah / Update Tarif Hotel (SAR/Malam)</div><div class="card-body">'
-            + '<form id="hotelRateForm" class="row g-2 align-items-end">'
-            + '<div class="col-md-3"><label class="small fw-bold">Nama Hotel</label><input name="hotel_name" class="form-control form-control-sm" required placeholder="Amjad Assalam"></div>'
-            + '<div class="col-md-2"><label class="small fw-bold">Kota</label><select name="city" class="form-select form-select-sm"><option value="MADINAH">MADINAH</option><option value="MAKKAH">MAKKAH</option><option value="JEDDAH">JEDDAH</option></select></div>'
-            + '<div class="col-md-2"><label class="small fw-bold">Musim</label><input name="season_period" class="form-control form-control-sm" value="1448H"></div>'
-            + '<div class="col-md-1"><label class="small fw-bold">QUAD</label><input name="rate_quad_sar" type="number" class="form-control form-control-sm" value="600"></div>'
-            + '<div class="col-md-1"><label class="small fw-bold">TPL</label><input name="rate_trpl_sar" type="number" class="form-control form-control-sm" value="565"></div>'
-            + '<div class="col-md-1"><label class="small fw-bold">DBL</label><input name="rate_dbl_sar" type="number" class="form-control form-control-sm" value="530"></div>'
-            + '<div class="col-md-2"><button class="btn btn-success btn-sm w-100 fw-bold">+ Simpan Tarif</button></div></form></div></div>'
-            + '<div class="card shadow-sm border-0"><div class="card-header bg-dark text-white fw-bold">Daftar Referensi Tarif Kamar (' + (data.offers || []).length + ')</div><div class="card-body p-0" style="max-height:60vh;overflow-y:auto;"><table class="table table-sm table-striped align-middle mb-0"><thead class="table-light sticky-top"><tr><th>Hotel</th><th>Kota</th><th>Musim</th><th>DBL</th><th>TPL</th><th>QUAD</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
 
+        box.innerHTML = buildHotelOrdersHtml(data.orders || [])
+            + '<div class="card shadow-sm border-0 mb-3"><div class="card-header bg-dark text-white fw-bold">Tambah / Update Tarif Hotel (SAR · Zona · FB/RO · Ramadhan)</div><div class="card-body">'
+            + '<form id="hotelRateForm" class="row g-2 align-items-end">'
+            + '<div class="col-md-2"><label class="small fw-bold">Hotel</label><input name="hotel_name" class="form-control form-control-sm" required placeholder="Al Amin Ajyad"></div>'
+            + '<div class="col-md-1"><label class="small fw-bold">Kota</label><select name="city" class="form-select form-select-sm"><option value="MAKKAH">MAKKAH</option><option value="MADINAH">MADINAH</option></select></div>'
+            + '<div class="col-md-2"><label class="small fw-bold">Zona</label><select name="area_zone" class="form-select form-select-sm"><option value="AJYAD">AJYAD</option><option value="MISFALAH">MISFALAH</option><option value="MARKAZIYAH">MARKAZIYAH</option></select></div>'
+            + '<div class="col-md-2"><label class="small fw-bold">Musim</label><select name="season_category" class="form-select form-select-sm"><option value="REGULER">REGULER</option><option value="RAMADHAN_1_20">RAMADHAN 1-20</option><option value="RAMADHAN_LAST10">LAST 10 DAYS</option><option value="FULL_RAMADHAN">FULL RAMADHAN</option></select></div>'
+            + '<div class="col-md-1"><label class="small fw-bold">QUAD</label><input name="rate_quad_sar" type="number" class="form-control form-control-sm" value="350"></div>'
+            + '<div class="col-md-1"><label class="small fw-bold">DBL FB</label><input name="rate_dbl_sar" type="number" class="form-control form-control-sm" value="280"></div>'
+            + '<div class="col-md-1"><label class="small fw-bold">DBL RO</label><input name="rate_dbl_ro_sar" type="number" class="form-control form-control-sm" value="0"></div>'
+            + '<div class="col-md-2"><button class="btn btn-success btn-sm w-100 fw-bold">+ Simpan</button></div></form></div></div>'
+            + '<div class="card shadow-sm border-0"><div class="card-header bg-dark text-white fw-bold">Daftar Tarif Hotel (' + (data.offers || []).length + ')</div><div class="card-body p-0" style="max-height:45vh;overflow-y:auto;"><table class="table table-sm table-striped align-middle mb-0"><thead class="table-light sticky-top"><tr><th>Hotel / Zona</th><th>Kota</th><th>Musim</th><th>DBL (FB/RO)</th><th>TPL</th><th>QUAD</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+
+        box.querySelectorAll('.h-ord-st').forEach(function (sel) {
+            sel.addEventListener('change', async function () {
+                await fetch(BOOT.apiBase + '/manage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order_id: sel.getAttribute('data-id'), order_status: sel.value }) });
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Status order diperbarui', showConfirmButton: false, timer: 1500 });
+            });
+        });
         document.getElementById('hotelRateForm').addEventListener('submit', async function (e) {
             e.preventDefault();
             var fd = Object.fromEntries(new FormData(e.target).entries());

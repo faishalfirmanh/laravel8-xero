@@ -4832,7 +4832,8 @@ function initContactSelect2() { //limti min search
                 params.page = params.page || 1;
                 return {
                     results: $.map(response.data.data, function(item) {
-                        return { id: item.id, text: `${item.full_name}-${item.nik}`, phone: item.phone_number || '-' };
+                           let cek_nik = item.nik ? item.nik : ''
+                        return { id: item.id, text: `${item.full_name}-${cek_nik}`, phone: item.phone_number || '-' };
                     }),
                     pagination: { more: response.data.next_page_url !== null }
                 };
@@ -4872,7 +4873,8 @@ function initAgenSelect2() { //limti min search
                 params.page = params.page || 1;
                 return {
                     results: $.map(response.data.data, function(item) {
-                        return { id: item.id, text: `${item.full_name}-${item.nik}`, phone: item.phone_number || '-' };
+                           let cek_nik = item.nik ? item.nik : ''
+                        return { id: item.id, text: `${item.full_name}-${cek_nik}`, phone: item.phone_number || '-' };
                     }),
                     pagination: { more: response.data.next_page_url !== null }
                 };

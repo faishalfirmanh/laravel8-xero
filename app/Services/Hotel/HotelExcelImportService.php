@@ -81,6 +81,7 @@ class HotelExcelImportService
     {
         $sheets = $this->parser->parseXlsx($filePath);
         $totalGroups = 0;
+        $totalBeliHotel = 0;
         $totalAllocations = 0;
         $totalRooms = 0;
 
@@ -104,6 +105,9 @@ class HotelExcelImportService
                 if (!$headerRowIdx) continue;
 
                 $currentGroup = null;
+                $inBeliHotelSection = false;
+                $lastBeliBuyerName = null;
+                $lastActiveRowNum = $headerRowIdx;
                 $groupExplicitOrder = [];
                 $groupCityTimeline = [];
                 $rowNumbers = array_keys($rows);
@@ -126,12 +130,53 @@ class HotelExcelImportService
                     $roomStr = trim((string) ($r['K'] ?? ''));
                     $ket = trim((string) ($r['L'] ?? ''));
                     $programCost = trim((string) ($r['M'] ?? ''));
+                    $picCol = trim((string) ($r['N'] ?? ''));
+
+                    if (HotelGroup::isBeliHotelHeaderRow($keb, $groupName)) {
+                        $inBeliHotelSection = true;
+                        $currentGroup = null;
+                        $lastBeliBuyerName = null;
+                        $lastActiveRowNum = $rNum;
+                        continue;
+                    }
+
+                    if (empty($keb) && empty($groupName) && empty($cityOrHotel) && empty($hotelDetail) && empty($checkIn) && empty($roomStr)) {
+                        continue;
+                    }
+                    if (is_numeric($groupName) && (empty($hotelDetail) || is_numeric($hotelDetail)) && empty($checkIn)) {
+                        continue;
+                    }
 
                     $depDate = NativeXlsxParserService::excelDateToDate($keb);
                     $paxInt = is_numeric($pax) ? (int) round((float) $pax) : 0;
                     $isValidName = !empty($groupName)
+                        && !is_numeric($groupName)
                         && !HotelGroup::isScheduleNoteRow($groupName)
                         && !HotelGroup::isLikelySyarikahName($groupName);
+
+                    if (!$inBeliHotelSection && $depDate === null && $paxInt === 0 && $isValidName && !empty($checkIn) && (!empty($cityOrHotel) || !empty($hotelDetail))) {
+                        $rowGap = $rNum - $lastActiveRowNum;
+                        if ($rowGap >= 3 || preg_match('/\bBELI(\s+HOTEL)?\b/i', $groupName)) {
+                            $inBeliHotelSection = true;
+                            $currentGroup = null;
+                            $lastBeliBuyerName = null;
+                        }
+                    }
+
+                    if ($inBeliHotelSection) {
+                        if ($isValidName) $lastBeliBuyerName = $groupName;
+                        $resBeli = $this->importBeliHotelRow(
+                            $sheetName, $seasonType, $isExtend, $rNum,
+                            $lastBeliBuyerName ?: ($isValidName ? $groupName : 'BELI HOTEL'),
+                            $keb, $paxInt, $day, $rute, $cityOrHotel, $hotelDetail,
+                            $night, $checkIn, $checkOut, $roomStr, $ket, $programCost, $picCol
+                        );
+                        $totalBeliHotel += $resBeli['groups'];
+                        $totalAllocations += $resBeli['allocations'];
+                        $totalRooms += $resBeli['rooms'];
+                        if ($resBeli['allocations'] > 0) $lastActiveRowNum = $rNum;
+                        continue;
+                    }
 
                     if (($depDate !== null && $isValidName) || ($depDate === null && $isValidName && $paxInt > 0)) {
                         $officeBrand = HotelGroup::detectOfficeBrand($groupName);
@@ -253,6 +298,7 @@ class HotelExcelImportService
                         if (in_array($city, ['MAKKAH', 'MADINAH'], true)) {
                             $groupCityTimeline[$currentGroup->id][] = ['city' => $city, 'check_in' => $finalIn, 'row' => $rNum];
                         }
+                        $lastActiveRowNum = $rNum;
                     }
                 }
 
@@ -278,6 +324,7 @@ class HotelExcelImportService
             return [
                 'status'            => true,
                 'total_groups'      => $totalGroups,
+                'total_beli_hotel'  => $totalBeliHotel,
                 'total_allocations' => $totalAllocations,
                 'total_rooms'       => $totalRooms,
             ];
@@ -285,6 +332,90 @@ class HotelExcelImportService
             DB::rollBack();
             throw $e;
         }
+    }
+
+    protected function importBeliHotelRow(
+        string $sheetName, string $seasonType, bool $isExtend, int $rNum, string $buyerName,
+        string $keb, int $paxInt, string $day, string $rute, string $cityOrHotel, string $hotelDetail,
+        string $night, string $checkIn, string $checkOut, string $roomStr, string $ket, string $programCost, string $picCol
+    ): array {
+        $inDate = NativeXlsxParserService::excelDateToDate($checkIn);
+        $outDate = NativeXlsxParserService::excelDateToDate($checkOut);
+        $nightInt = is_numeric($night) ? max(0, (int) round((float) $night)) : 0;
+
+        $cityUpper = strtoupper($cityOrHotel);
+        $city = (stripos($cityOrHotel, 'MADINAH') !== false) ? 'MADINAH' :
+               ((stripos($cityOrHotel, 'MAKKAH') !== false) ? 'MAKKAH' :
+               ((stripos($cityOrHotel, 'JEDDAH') !== false) ? 'JEDDAH' :
+               ((stripos($hotelDetail, 'MADINAH') !== false) ? 'MADINAH' : 'MAKKAH')));
+
+        $hotelName = $hotelDetail ?: (!in_array($cityUpper, ['MADINAH', 'MAKKAH', 'JEDDAH', ''], true) ? $cityOrHotel : '');
+        if (!$inDate || ((empty($hotelName) || is_numeric($hotelName)) && $outDate === null && empty($roomStr))) {
+            return ['groups' => 0, 'allocations' => 0, 'rooms' => 0];
+        }
+        if (empty($hotelName)) $hotelName = 'TBD Hotel ' . ucfirst(strtolower($city));
+        if ($outDate === null && $nightInt > 0) $outDate = date('Y-m-d', strtotime("{$inDate} +{$nightInt} days"));
+        $finalOut = $outDate ?: $inDate;
+        if ($nightInt === 0) $nightInt = max(0, (int) round((strtotime($finalOut) - strtotime($inDate)) / 86400));
+
+        $sheetSlug = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $sheetName), 0, 12));
+        $nameSlug = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $buyerName), 0, 20));
+        $groupCode = substr('BLH-' . $sheetSlug . '-' . $inDate . '-' . $nameSlug . '-R' . $rNum, 0, 100);
+
+        $notesParts = [];
+        if (!empty($keb) && !is_numeric($keb)) $notesParts[] = $keb;
+        if (!empty($programCost) && !is_numeric($programCost)) $notesParts[] = $programCost;
+        if (!empty($picCol) && !is_numeric($picCol)) $notesParts[] = 'PIC: ' . $picCol;
+        $beliNotes = !empty($notesParts) ? implode(' | ', $notesParts) : null;
+
+        $createdGroups = 0; $createdAllocs = 0; $createdRooms = 0;
+        $beliGroup = HotelGroup::where('record_origin', 'SCHEDULE')
+            ->where('source_category', 'BELI_HOTEL')->where('group_code', $groupCode)->first();
+        if (!$beliGroup) {
+            $beliGroup = HotelGroup::create([
+                'group_code' => $groupCode, 'group_name' => substr($buyerName, 0, 150),
+                'source_category' => 'BELI_HOTEL', 'office_brand' => null,
+                'departure_date' => $inDate, 'total_pax' => $paxInt,
+                'duration_days' => $nightInt ? ($nightInt . 'N') : ($day ? substr($day, 0, 30) : null),
+                'flight_route' => null, 'program_order' => $city === 'MAKKAH' ? 'MAKKAH_FIRST' : 'MADINAH_FIRST',
+                'season_type' => $seasonType, 'source_sheet' => trim($sheetName),
+                'record_origin' => 'SCHEDULE', 'notes' => $beliNotes,
+            ]);
+            $createdGroups++;
+        }
+
+        $costSar = is_numeric($programCost) ? (float) $programCost : 0.00;
+        if ($costSar > 9999999.00) $costSar = 0.00;
+        $vendorSource = $ket ?: $rute;
+        list($supplierId, $extractedVoucher) = $this->matchVendorAndVoucher($vendorSource);
+
+        $dupAlloc = HotelAllocation::where('group_id', $beliGroup->id)->where('city', $city)
+            ->whereRaw('UPPER(TRIM(hotel_name_raw)) = ?', [strtoupper(trim($hotelName))])
+            ->whereDate('check_in', $inDate)->whereDate('check_out', $finalOut)->exists();
+        if (!$dupAlloc) {
+            $alloc = HotelAllocation::create([
+                'group_id' => $beliGroup->id, 'supplier_id' => $supplierId,
+                'hotel_name_raw' => substr(trim($hotelName), 0, 150), 'city' => $city,
+                'check_in' => $inDate, 'check_out' => $finalOut, 'total_nights' => $nightInt,
+                'allocated_pax' => $paxInt,
+                'meals_plan' => (stripos($roomStr, 'ROOM ONLY') !== false || stripos($hotelName, '(RO)') !== false) ? 'RO' : 'FB',
+                'reservation_hotel_status' => 'CONFIRMED',
+                'voucher_number' => $extractedVoucher ?: ($vendorSource ? substr($vendorSource, 0, 100) : null),
+                'total_charge_sar' => $costSar, 'remaining_due_sar' => $costSar, 'is_extension' => $isExtend,
+                'remarks' => "Sheet: {$sheetName} Row: {$rNum}" . ($ket ? " | KET: {$ket}" : ''),
+            ]);
+            $createdAllocs++;
+            if (!empty($roomStr)) {
+                foreach ($this->parseRoomString($roomStr) as $pr) {
+                    HotelAllocationRoom::create([
+                        'allocation_id' => $alloc->id, 'room_type' => $pr['type'],
+                        'quantity' => $pr['qty'], 'nights' => $nightInt ?: 1, 'notes' => $roomStr,
+                    ]);
+                    $createdRooms++;
+                }
+            }
+        }
+        return ['groups' => $createdGroups, 'allocations' => $createdAllocs, 'rooms' => $createdRooms];
     }
 
     /**

@@ -90,6 +90,6 @@
             meta: @json($channelMeta)
         };
     </script>
-    <script src="{{ asset('js/web_chat_portal.js') }}?v=20261217b"></script>
+    <script src="{{ asset('js/web_chat_portal.js') }}?v=20261217d"></script>
 </body>
 </html>

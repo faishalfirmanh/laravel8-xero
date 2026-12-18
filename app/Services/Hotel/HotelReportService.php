@@ -16,31 +16,53 @@ class HotelReportService
 
     public function generateDailyWhatsAppReportWithMeta(string $date, ?string $city = null, ?string $sourceCategory = null): array
     {
+        $srcNorm = strtoupper(trim((string) $sourceCategory));
+        if ($srcNorm === 'AGENT') {
+            $srcNorm = 'AGEN';
+        } elseif ($srcNorm === 'BELI HOTEL') {
+            $srcNorm = 'BELI_HOTEL';
+        }
+
         $query = HotelAllocation::with(['group', 'rooms', 'supplier'])
             ->whereDate('check_in', $date)
             ->where('reservation_hotel_status', '!=', 'CANCELLED')
-            ->whereHas('group', function ($q) use ($sourceCategory) {
+            ->whereHas('group', function ($q) use ($srcNorm) {
                 $q->whereIn('record_origin', ['SCHEDULE', 'MANUAL'])
                   ->where('group_code', 'not like', 'VEN-GRP-%')
                   ->where('group_code', 'not like', 'BRK-%');
-                if ($sourceCategory) {
-                    $src = strtoupper($sourceCategory);
-                    if ($src === 'KANTOR') {
-                        $q->where(function ($kq) { $kq->where('source_category', 'KANTOR')->orWhereNotNull('office_brand'); });
-                    } else {
-                        $q->where('source_category', $src);
-                    }
+                if ($srcNorm === 'BELI_HOTEL') {
+                    $q->where('source_category', 'BELI_HOTEL');
+                } elseif ($srcNorm === 'KANTOR') {
+                    $q->where('source_category', '!=', 'BELI_HOTEL')
+                      ->where(function ($kq) {
+                          $kq->where('source_category', 'KANTOR')->orWhereNotNull('office_brand');
+                      });
+                } elseif ($srcNorm === 'AGEN') {
+                    $q->where('source_category', 'AGEN')->whereNull('office_brand');
+                } else {
+                    $q->where('source_category', '!=', 'BELI_HOTEL');
                 }
             });
 
         if ($city) $query->where('city', strtoupper($city));
         $allocations = $query->orderBy('group_id')->orderBy('id')->get();
 
+        $srcLabel = 'KANTOR & AGENT';
+        if ($srcNorm === 'KANTOR') $srcLabel = 'KANTOR';
+        elseif ($srcNorm === 'AGEN') $srcLabel = 'AGENT';
+        elseif ($srcNorm === 'BELI_HOTEL') $srcLabel = 'BELI HOTEL';
+
+        $dateFormatted = strtoupper(date('j M', strtotime($date)));
+        $cityText = $city ? strtoupper($city) : 'MADINAH & MAKKAH';
+        $headerTitle = "GRUP CHECK IN {$dateFormatted} {$cityText} -- {$srcLabel}";
+
         if ($allocations->isEmpty()) {
-            $srcLabel = $sourceCategory ? strtoupper($sourceCategory) : 'KANTOR & AGEN';
             return [
-                'report' => "Tidak ada jadwal check-in pada tanggal " . date('d M Y', strtotime($date)) . ($city ? " di {$city}" : "") . " untuk {$srcLabel}.",
-                'groups_meta' => [], 'total_groups' => 0, 'total_allocations' => 0,
+                'header'            => $headerTitle,
+                'report'            => "{$headerTitle}\n\nTidak ada jadwal check-in pada tanggal " . date('d M Y', strtotime($date)) . ($city ? " di {$cityText}" : "") . " untuk {$srcLabel}.",
+                'groups_meta'       => [],
+                'total_groups'      => 0,
+                'total_allocations' => 0,
             ];
         }
 
@@ -60,11 +82,7 @@ class HotelReportService
             $uniqueAllocations->push($item);
         }
 
-        $dateFormatted = strtoupper(date('j M', strtotime($date)));
-        $cityText = $city ? strtoupper($city) : 'MADINAH & MAKKAH';
-        $srcText = $sourceCategory ? strtoupper($sourceCategory) : 'KANTOR & AGEN';
-
-        $lines = ["GRUP CHECK IN {$dateFormatted} {$cityText} -- {$srcText}", ""];
+        $lines = [$headerTitle, ""];
         $grouped = $uniqueAllocations->groupBy('group_id');
         $groupCount = count($grouped);
         $groupsMeta = [];
@@ -74,11 +92,12 @@ class HotelReportService
             $grp = $items->first()->group;
             $gName = $grp ? $grp->group_name : 'GRUP';
             $dur = ($grp && $grp->duration_days) ? $grp->duration_days : '';
-            $pax = $grp ? $grp->total_pax : 0;
+            $pax = $grp ? (int) $grp->total_pax : 0;
             $brandMeta = $grp ? $grp->brand_meta : null;
 
             $brandTag = $brandMeta ? "{$brandMeta['emoji']} [{$brandMeta['label']} - {$brandMeta['color_name']}] " : '';
-            $lines[] = "{$brandTag}{$dateFormatted} {$gName}" . ($dur ? " {$dur}" : '') . " -- {$pax}PAX";
+            $paxLabel = ($srcNorm === 'BELI_HOTEL' && $pax <= 0) ? 'BELI HOTEL' : "{$pax}PAX";
+            $lines[] = "{$brandTag}{$dateFormatted} {$gName}" . ($dur ? " {$dur}" : '') . " -- {$paxLabel}";
 
             $allocList = [];
             foreach ($items as $alloc) {
@@ -118,7 +137,21 @@ class HotelReportService
         }
 
         $lines[] = "==============";
-        return ['report' => implode("\n", $lines), 'groups_meta' => $groupsMeta, 'total_groups' => $groupCount, 'total_allocations' => $uniqueAllocations->count()];
+        return [
+            'header'            => $headerTitle,
+            'report'            => implode("\n", $lines),
+            'groups_meta'       => $groupsMeta,
+            'total_groups'      => $groupCount,
+            'total_allocations' => $uniqueAllocations->count(),
+        ];
+    }
+
+    public function generateSplitDailyWhatsAppReport(string $date, string $sourceCategory): array
+    {
+        return [
+            'madinah' => $this->generateDailyWhatsAppReportWithMeta($date, 'MADINAH', $sourceCategory),
+            'makkah'  => $this->generateDailyWhatsAppReportWithMeta($date, 'MAKKAH', $sourceCategory),
+        ];
     }
 
     /**

@@ -375,10 +375,17 @@ class WebChatController extends Controller
         $base = ['channel' => $channel, 'kurs_sar' => $kurs['kurs'], 'kurs_source' => $kurs['source']];
 
         if ($channel === 'hotel') {
-            $base['title']    = 'Chatbot Sistem Hotel An Namiroh';
-            $base['subtitle'] = 'Cek Alokasi 3 Pilar, Tarif Kamar SAR/IDR, Ziarah Tambahan & Laporan Check-In Harian';
+            $base['title']    = 'CS Penjualan Hotel An Namiroh';
+            $base['subtitle'] = 'Pemesanan Hotel Makkah & Madinah (FB/RO), Upgrade Double/Triple, Ramadhan & Layanan Tambahan';
             $base['stats']    = $this->hotelQuery->getMetaSummary();
-            $base['quick_chips'] = ['Cek alokasi grup terbaru', 'Harga hotel Makkah', 'Harga hotel Madinah', 'Estimasi Matheer Jiwar 5 malam 10 kamar quad', 'Laporan check-in hari ini', 'Cek ziarah tambahan'];
+            $base['quick_chips'] = [
+                'Al Amin Ajyad in 10 jan - 20 jan 2 quad FB',
+                'Harga hotel Madinah',
+                'Upgrade kamar Matheer Jiwar 5 malam ke double',
+                'Tarif Ramadhan Ajyad 10 hari terakhir',
+                'Layanan tambahan (RO ke FB, Extra Bed, Ziarah)',
+                'Kirim format request hotel',
+            ];
             return $base;
         }
 
@@ -414,7 +421,8 @@ class WebChatController extends Controller
         }
         Artisan::call('migrate', ['--force' => true]);
         $this->b2bPricing->ensureDefaultConfigs();
-        return $this->success(['output' => Artisan::output()], 'Migrasi chat & B2B selesai');
+        $seededHotel = app(\App\Services\Chat\HotelSalesChatService::class)->seedEmail358Rates();
+        return $this->success(['output' => Artisan::output(), 'hotel_email358_seeded' => $seededHotel], 'Migrasi & seed chat selesai');
     }
 
     public function importExcel($token)

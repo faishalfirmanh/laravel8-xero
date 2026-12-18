@@ -135,6 +135,28 @@
             display: inline-flex; align-items: center; gap: 5px;
             font-size: 11.5px; font-weight: 600; border-radius: 6px; padding: 3px 9px;
         }
+
+        /* EMAIL #359 & #361: BELI HOTEL & PENANDA OTOMATIS CHECK-IN / CHECK-OUT */
+        .brand-badge-BELI_HOTEL { background-color: #0f766e !important; color: #fff !important; }
+        .badge-ci-today { background-color: #16a34a !important; color: #fff !important; font-size: 10.5px; font-weight: 700; letter-spacing: 0.2px; }
+        .badge-ci-tomorrow { background-color: #0284c7 !important; color: #fff !important; font-size: 10.5px; font-weight: 700; }
+        .badge-co-today { background-color: #dc2626 !important; color: #fff !important; font-size: 10.5px; font-weight: 700; letter-spacing: 0.2px; }
+        .badge-co-tomorrow { background-color: #d97706 !important; color: #fff !important; font-size: 10.5px; font-weight: 700; }
+        tr.row-ci-today > td:not(.group-merged-cell) { background-color: #f0fdf4 !important; }
+        tr.row-co-today > td:not(.group-merged-cell) { background-color: #fef2f2 !important; }
+        tr.row-ci-tomorrow > td:not(.group-merged-cell) { background-color: #f0f9ff !important; }
+        tr.row-co-tomorrow > td:not(.group-merged-cell) { background-color: #fffbeb !important; }
+        .alert-filter-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 12px; }
+        .alert-chip-btn { font-size: 12px; font-weight: 600; border-radius: 20px; padding: 4px 12px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; cursor: pointer; transition: all 0.15s; }
+        .alert-chip-btn:hover { background: #e2e8f0; }
+        .alert-chip-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+        .alert-chip-btn.chip-ci-today.active { background: #16a34a; border-color: #16a34a; color: #fff; }
+        .alert-chip-btn.chip-ci-tomorrow.active { background: #0284c7; border-color: #0284c7; color: #fff; }
+        .alert-chip-btn.chip-co-today.active { background: #dc2626; border-color: #dc2626; color: #fff; }
+        .alert-chip-btn.chip-co-tomorrow.active { background: #d97706; border-color: #d97706; color: #fff; }
+        .wa-city-card { border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background: #fff; height: 100%; display: flex; flex-direction: column; }
+        .wa-city-card-header { padding: 10px 14px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .edit-alloc-card { border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; padding: 12px; margin-bottom: 10px; }
     </style>
 </head>
 <body>
@@ -179,7 +201,13 @@
         <ul class="nav nav-tabs" id="hotelTabs" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link active" id="tab-alloc-btn" data-bs-toggle="tab" data-bs-target="#tab-alloc" type="button">
-                    <i class="fa-solid fa-bed me-1 text-primary"></i> Alokasi Hotel (Group-Centric View)
+                    <i class="fa-solid fa-bed me-1 text-primary"></i> Alokasi Hotel (Grup Keberangkatan)
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-beli-hotel-btn" data-bs-toggle="tab" data-bs-target="#tab-beli-hotel" type="button" onclick="initBeliHotelTab()">
+                    <i class="fa-solid fa-bag-shopping me-1 text-success"></i> Beli Hotel
+                    <span class="badge rounded-pill bg-success ms-1" id="nav-badge-beli-hotel" style="font-size:10px;">...</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -269,6 +297,24 @@
                     </div>
                 </div>
 
+                <!-- PENANDA OTOMATIS CHECK-IN & CHECK-OUT HARI INI / BESOK (EMAIL #359) -->
+                <div class="alert-filter-bar" id="alloc-alert-filter-bar">
+                    <span class="small fw-bold text-dark me-1"><i class="fa-solid fa-bell text-warning me-1"></i>Pantau Cepat:</span>
+                    <button type="button" class="alert-chip-btn active" id="alloc-chip-all" onclick="setAllocAlertFilter('')">Semua Jadwal</button>
+                    <button type="button" class="alert-chip-btn chip-ci-today" id="alloc-chip-checkin_today" onclick="setAllocAlertFilter('checkin_today')">
+                        <i class="fa-solid fa-right-to-bracket me-1"></i>Check-In Hari Ini <span class="badge bg-light text-dark ms-1" id="cnt-alloc-ci-today">0</span>
+                    </button>
+                    <button type="button" class="alert-chip-btn chip-ci-tomorrow" id="alloc-chip-checkin_tomorrow" onclick="setAllocAlertFilter('checkin_tomorrow')">
+                        <i class="fa-solid fa-calendar-day me-1"></i>Check-In Besok <span class="badge bg-light text-dark ms-1" id="cnt-alloc-ci-tomorrow">0</span>
+                    </button>
+                    <button type="button" class="alert-chip-btn chip-co-today" id="alloc-chip-checkout_today" onclick="setAllocAlertFilter('checkout_today')">
+                        <i class="fa-solid fa-right-from-bracket me-1"></i>Check-Out Hari Ini <span class="badge bg-light text-dark ms-1" id="cnt-alloc-co-today">0</span>
+                    </button>
+                    <button type="button" class="alert-chip-btn chip-co-tomorrow" id="alloc-chip-checkout_tomorrow" onclick="setAllocAlertFilter('checkout_tomorrow')">
+                        <i class="fa-regular fa-clock me-1"></i>Check-Out Besok <span class="badge bg-light text-dark ms-1" id="cnt-alloc-co-tomorrow">0</span>
+                    </button>
+                </div>
+
                 <!-- LEGENDA WARNA GRUP KANTOR & AGEN + VIEW TOGGLE -->
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <div class="d-flex flex-wrap align-items-center gap-2 small">
@@ -322,6 +368,69 @@
                 <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap">
                     <div class="text-muted small" id="pagination-info">Menampilkan data...</div>
                     <nav><ul class="pagination pagination-sm mb-0" id="pagination-links"></ul></nav>
+                </div>
+            </div>
+
+            <!-- TAB 1.5: KHUSUS BELI HOTEL (EMAIL #359 & #361) -->
+            <div class="tab-pane fade" id="tab-beli-hotel" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold mb-0 text-success"><i class="fa-solid fa-bag-shopping me-2"></i>Data Khusus Beli Hotel (Hotel Only)</h5>
+                        <small class="text-muted">Terpisah 100% dari Grup Keberangkatan Kantor &amp; Agent.</small>
+                    </div>
+                    <button class="btn btn-success btn-sm fw-bold" onclick="openAddBeliHotelModal()">
+                        <i class="fa-solid fa-plus-circle me-1"></i> Tambah Beli Hotel
+                    </button>
+                </div>
+                <div class="row g-2 mb-2 align-items-center">
+                    <div class="col-lg-4 col-md-6">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                            <input type="text" id="bh-filter-search" class="form-control" placeholder="Cari Pembeli, Hotel, Syarikah, Voucher..." oninput="onBeliHotelSearchInput()">
+                        </div>
+                    </div>
+                    <div class="col-lg-3 col-md-3 col-6">
+                        <select id="bh-filter-city" class="form-select form-select-sm" onchange="loadBeliHotelAllocations(1)">
+                            <option value="">Semua Kota</option>
+                            <option value="MADINAH">Madinah</option>
+                            <option value="MAKKAH">Makkah</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-3 col-md-3 col-6">
+                        <select id="bh-filter-status" class="form-select form-select-sm" onchange="loadBeliHotelAllocations(1)">
+                            <option value="">Semua Status</option>
+                            <option value="CONFIRMED">Confirmed</option>
+                            <option value="CHECKED_IN">Check In</option>
+                            <option value="CHECKED_OUT">Check Out</option>
+                            <option value="AMEND">Amend</option>
+                            <option value="PENDING">Pending</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-12">
+                        <button class="btn btn-outline-secondary btn-sm w-100" onclick="resetBeliHotelFilters()"><i class="fa-solid fa-rotate-left me-1"></i>Reset</button>
+                    </div>
+                </div>
+                <div class="month-filter-bar">
+                    <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
+                        <span class="small fw-bold text-dark"><i class="fa-regular fa-calendar-check text-success me-1"></i> Filter Bulan Check-In Beli Hotel</span>
+                        <span class="small text-success fw-semibold" id="bh-active-month-label">Memuat bulan...</span>
+                    </div>
+                    <div class="month-pills-scroller" id="bh-month-pills"><span class="small text-muted py-1">Memuat...</span></div>
+                </div>
+                <div class="alert-filter-bar">
+                    <span class="small fw-bold text-dark me-1"><i class="fa-solid fa-bell text-warning me-1"></i>Pantau Cepat:</span>
+                    <button type="button" class="alert-chip-btn active" id="bh-chip-all" onclick="setBeliHotelAlertFilter('')">Semua Jadwal</button>
+                    <button type="button" class="alert-chip-btn chip-ci-today" id="bh-chip-checkin_today" onclick="setBeliHotelAlertFilter('checkin_today')">Check-In Hari Ini <span class="badge bg-light text-dark ms-1" id="cnt-bh-ci-today">0</span></button>
+                    <button type="button" class="alert-chip-btn chip-ci-tomorrow" id="bh-chip-checkin_tomorrow" onclick="setBeliHotelAlertFilter('checkin_tomorrow')">Check-In Besok <span class="badge bg-light text-dark ms-1" id="cnt-bh-ci-tomorrow">0</span></button>
+                    <button type="button" class="alert-chip-btn chip-co-today" id="bh-chip-checkout_today" onclick="setBeliHotelAlertFilter('checkout_today')">Check-Out Hari Ini <span class="badge bg-light text-dark ms-1" id="cnt-bh-co-today">0</span></button>
+                    <button type="button" class="alert-chip-btn chip-co-tomorrow" id="bh-chip-checkout_tomorrow" onclick="setBeliHotelAlertFilter('checkout_tomorrow')">Check-Out Besok <span class="badge bg-light text-dark ms-1" id="cnt-bh-co-tomorrow">0</span></button>
+                </div>
+                <div class="small text-muted fw-semibold mb-2" id="bh-view-count">Memuat data Beli Hotel...</div>
+                <div id="beli-hotel-container"><div class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memuat...</div></div>
+                <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap">
+                    <div class="text-muted small" id="bh-pagination-info"></div>
+                    <nav><ul class="pagination pagination-sm mb-0" id="bh-pagination-links"></ul></nav>
                 </div>
             </div>
 
@@ -442,17 +551,17 @@
                     </div>
                 </div>
 
-                <!-- SUB-TABS: PEMISAHAN KANTOR VS AGEN -->
+                <!-- SUB-TABS: PEMISAHAN TEGAS KANTOR, AGENT, & BELI HOTEL (EMAIL #361) -->
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                     <div class="btn-group" role="group">
-                        <button type="button" class="btn btn-primary sub-tab-btn active" id="btn-subtab-all" onclick="setReportSource('')">
-                            <i class="fa-solid fa-layer-group me-1"></i> Semua Rombongan
-                        </button>
-                        <button type="button" class="btn btn-outline-primary sub-tab-btn" id="btn-subtab-kantor" onclick="setReportSource('KANTOR')">
+                        <button type="button" class="btn btn-primary sub-tab-btn active" id="btn-subtab-kantor" onclick="setReportSource('KANTOR')">
                             <i class="fa-solid fa-building me-1"></i> Khusus Kantor
                         </button>
-                        <button type="button" class="btn btn-outline-primary sub-tab-btn" id="btn-subtab-agen" onclick="setReportSource('AGEN')">
-                            <i class="fa-solid fa-handshake me-1"></i> Khusus Agen Mitra
+                        <button type="button" class="btn btn-outline-primary sub-tab-btn" id="btn-subtab-agen" onclick="setReportSource('AGENT')">
+                            <i class="fa-solid fa-handshake me-1"></i> Khusus Agent
+                        </button>
+                        <button type="button" class="btn btn-outline-success sub-tab-btn" id="btn-subtab-beli" onclick="setReportSource('BELI_HOTEL')">
+                            <i class="fa-solid fa-bag-shopping me-1"></i> Khusus Beli Hotel
                         </button>
                     </div>
                     <div class="d-flex flex-wrap gap-1 small">
@@ -461,30 +570,60 @@
                         <span class="badge brand-badge-TAJALLI">Tajalli - Ungu</span>
                         <span class="badge brand-badge-ELQUBA">ElQuba - Orange Gelap</span>
                         <span class="badge brand-badge-RIHLAH">Rihlah - Pink</span>
+                        <span class="badge brand-badge-BELI_HOTEL">Beli Hotel</span>
                     </div>
                 </div>
 
-                <div class="row g-3 align-items-center mb-3">
+                <div class="row g-2 align-items-center mb-3">
                     <div class="col-auto">
                         <label class="col-form-label fw-bold">Tanggal Check-In:</label>
                     </div>
                     <div class="col-auto">
-                        <input type="date" id="report-date" class="form-control" value="2026-06-20">
+                        <input type="date" id="report-date" class="form-control form-control-sm" onchange="generateReport()">
                     </div>
                     <div class="col-auto">
-                        <select id="report-city" class="form-select">
-                            <option value="">Semua Kota (Madinah & Makkah)</option>
-                            <option value="MADINAH">Khusus Madinah</option>
-                            <option value="MAKKAH">Khusus Makkah</option>
+                        <select id="report-city" class="form-select form-select-sm" onchange="generateReport()">
+                            <option value="">Tampilkan Terpisah: Madinah &amp; Makkah</option>
+                            <option value="MADINAH">Hanya Madinah</option>
+                            <option value="MAKKAH">Hanya Makkah</option>
                         </select>
                     </div>
                     <div class="col-auto">
-                        <button class="btn btn-primary" onclick="generateReport()"><i class="fa-solid fa-rotate me-1"></i> Tampilkan</button>
-                        <button class="btn btn-wa" onclick="copyReport()"><i class="fa-regular fa-copy me-1"></i> Salin ke WhatsApp</button>
+                        <button class="btn btn-primary btn-sm" onclick="generateReport()"><i class="fa-solid fa-rotate me-1"></i> Tampilkan</button>
                     </div>
                 </div>
-                <div id="report-visual-summary" class="mb-3"></div>
-                <div class="report-box" id="report-content">Pilih tanggal dan klik tombol Tampilkan...</div>
+
+                <!-- DUA PANEL TERPISAH: MADINAH & MAKKAH (EMAIL #361) -->
+                <div class="row g-3" id="report-split-wrapper">
+                    <div class="col-lg-6" id="wa-col-madinah">
+                        <div class="wa-city-card">
+                            <div class="wa-city-card-header bg-success text-white">
+                                <span id="wa-title-madinah"><i class="fa-solid fa-mosque me-1"></i> MADINAH</span>
+                                <button class="btn btn-light btn-sm fw-bold text-success py-0 px-2" onclick="copyReportBox('report-content-madinah', 'Madinah')">
+                                    <i class="fa-regular fa-copy me-1"></i> Salin WA Madinah
+                                </button>
+                            </div>
+                            <div class="p-3 flex-grow-1 d-flex flex-column">
+                                <div id="report-visual-madinah" class="mb-2"></div>
+                                <div class="report-box flex-grow-1" id="report-content-madinah">Memuat laporan Madinah...</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-6" id="wa-col-makkah">
+                        <div class="wa-city-card">
+                            <div class="wa-city-card-header bg-primary text-white">
+                                <span id="wa-title-makkah"><i class="fa-solid fa-kaaba me-1"></i> MAKKAH</span>
+                                <button class="btn btn-light btn-sm fw-bold text-primary py-0 px-2" onclick="copyReportBox('report-content-makkah', 'Makkah')">
+                                    <i class="fa-regular fa-copy me-1"></i> Salin WA Makkah
+                                </button>
+                            </div>
+                            <div class="p-3 flex-grow-1 d-flex flex-column">
+                                <div id="report-visual-makkah" class="mb-2"></div>
+                                <div class="report-box flex-grow-1" id="report-content-makkah">Memuat laporan Makkah...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- TAB 3.5: REPORT PEMBAYARAN CASH SAUDI (EMAIL #348) -->
@@ -708,8 +847,9 @@
                                 <div class="col-md-2">
                                     <label class="form-label small fw-bold mb-1">Kategori</label>
                                     <select name="source_category" id="grp-source-cat" class="form-select form-select-sm">
-                                        <option value="AGEN">AGEN</option>
+                                        <option value="AGEN">AGENT</option>
                                         <option value="KANTOR">KANTOR</option>
+                                        <option value="BELI_HOTEL">BELI HOTEL</option>
                                     </select>
                                 </div>
                                 <div class="col-md-3">
@@ -833,6 +973,86 @@
                     <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Batal</button>
                     <button type="submit" id="btn-save-group" class="btn btn-primary btn-sm fw-bold px-4">
                         <i class="fa-solid fa-save me-1"></i> Simpan Grup Keberangkatan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDIT GRUP KEBERANGKATAN / BELI HOTEL (EMAIL #359) -->
+    <div class="modal fade" id="modalEditGroup" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <form id="formEditGroup" class="modal-content">
+                <div class="modal-header bg-dark text-white py-2 px-4">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0"><i class="fa-solid fa-pen-to-square me-2 text-warning"></i>Edit Grup &amp; Alokasi Hotel</h5>
+                        <small class="opacity-75">Perbaiki data grup, kategori (Kantor/Agent/Beli Hotel), atau alokasi hotel jika salah terbaca dari Excel</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-3 p-md-4">
+                    <input type="hidden" id="edit-grp-id">
+                    <div class="modal-form-section">
+                        <div class="modal-form-section-title text-primary"><i class="fa-solid fa-users me-1"></i> 1. Informasi Grup / Pembeli Hotel</div>
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold mb-1">Nama Grup / Pembeli <span class="text-danger">*</span></label>
+                                <input type="text" id="edit-grp-name" class="form-control form-control-sm" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold mb-1">Kategori</label>
+                                <select id="edit-grp-category" class="form-select form-select-sm">
+                                    <option value="AGEN">AGENT (Grup Keberangkatan)</option>
+                                    <option value="KANTOR">KANTOR (Grup Keberangkatan)</option>
+                                    <option value="BELI_HOTEL">BELI HOTEL (Hotel Only)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold mb-1">Tgl Keberangkatan / Check-In</label>
+                                <input type="date" id="edit-grp-dep-date" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small fw-bold mb-1">Pax</label>
+                                <input type="number" id="edit-grp-pax" class="form-control form-control-sm" min="0" value="0">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small fw-bold mb-1">Durasi</label>
+                                <input type="text" id="edit-grp-duration" class="form-control form-control-sm" placeholder="12D">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold mb-1">Rute Penerbangan</label>
+                                <input type="text" id="edit-grp-flight" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold mb-1">Urutan Rute</label>
+                                <select id="edit-grp-order" class="form-select form-select-sm">
+                                    <option value="MADINAH_FIRST">Madinah &rarr; Makkah</option>
+                                    <option value="MAKKAH_FIRST">Makkah &rarr; Madinah</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold mb-1">Guide / Muthowwif</label>
+                                <input type="text" id="edit-grp-guide" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-bold mb-1">Catatan (Notes)</label>
+                                <input type="text" id="edit-grp-notes" class="form-control form-control-sm" placeholder="Opsional...">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-dark small text-uppercase"><i class="fa-solid fa-hotel me-1 text-primary"></i> 2. Daftar Alokasi Hotel</span>
+                        <button type="button" class="btn btn-outline-success btn-sm fw-bold py-0 px-2" onclick="addEditAllocRow()">
+                            <i class="fa-solid fa-plus me-1"></i> Tambah Baris Hotel
+                        </button>
+                    </div>
+                    <div id="edit-allocs-container"></div>
+                </div>
+                <div class="modal-footer bg-light py-2 px-4 border-top">
+                    <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" id="btn-save-edit-group" class="btn btn-warning btn-sm fw-bold px-4">
+                        <i class="fa-solid fa-save me-1"></i> Simpan Perubahan
                     </button>
                 </div>
             </form>
@@ -987,8 +1207,20 @@
                         <div class="col-md-6"><label class="form-label small fw-bold mb-1">Yang Membayarkan <span class="text-danger">*</span></label><input type="text" id="cs-paid-by" name="paid_by" class="form-control form-control-sm" placeholder="Contoh: Ust. Ahmad" required></div>
                         <div class="col-md-6"><label class="form-label small fw-bold mb-1">Penerima Pembayaran <span class="text-danger">*</span></label><input type="text" id="cs-received-by" name="received_by" class="form-control form-control-sm" placeholder="Contoh: Mr. Azhar" required></div>
                         <div class="col-md-6"><label class="form-label small fw-bold mb-1">Nomor Kwitansi / Ref</label><input type="text" id="cs-payment-ref" name="payment_reference" class="form-control form-control-sm" placeholder="KW-SAU-001"></div>
-                        <div class="col-md-6"><label class="form-label small fw-bold mb-1">Upload Kwitansi (JPG/PNG/PDF, max 5MB)</label><input type="file" id="cs-proof-file" name="proof_file" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" onchange="onCashSaudiFileSelected(this)"></div>
-                        <div class="col-12 d-none" id="cs-proof-preview-wrap"><div class="p-2 border rounded bg-light d-flex align-items-center justify-content-between gap-2"><div class="d-flex align-items-center gap-2" id="cs-proof-preview-content"></div><button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="clearCashSaudiProof()"><i class="fa-solid fa-trash-can me-1"></i> Hapus</button></div></div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">Upload Kwitansi <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">Bisa &gt; 1 File</span></label>
+                            <input type="file" id="cs-proof-file" name="proof_files[]" multiple class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" onchange="onCashSaudiFileSelected(this)">
+                            <small class="text-muted" style="font-size:0.72rem;">Bisa pilih banyak file sekaligus atau tambah bertahap (maks. 10 file, JPG/PNG/WEBP/PDF @ 5MB).</small>
+                        </div>
+                        <div class="col-12 d-none" id="cs-proof-preview-wrap">
+                            <div class="p-2 border rounded bg-light">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="small fw-bold text-dark" id="cs-proof-count-label"><i class="fa-solid fa-paperclip me-1 text-success"></i>0 Kwitansi Terlampir</span>
+                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="clearCashSaudiProof()"><i class="fa-solid fa-trash-can me-1"></i> Hapus Semua</button>
+                                </div>
+                                <div class="d-flex flex-wrap gap-2" id="cs-proof-preview-content"></div>
+                            </div>
+                        </div>
                         <div class="col-12"><label class="form-label small fw-bold mb-1">Keterangan / Peruntukan</label><textarea id="cs-remarks" name="remarks" class="form-control form-control-sm" rows="2" placeholder="Pelunasan hotel Makkah..."></textarea></div>
                     </div>
                 </div>
@@ -1000,18 +1232,30 @@
         </div>
     </div>
 
-    <!-- MODAL PRATINJAU KWITANSI (EMAIL #348) -->
+    <!-- MODAL PRATINJAU GALERI MULTI-KWITANSI (EMAIL #348 & #364) -->
     <div class="modal fade" id="modalPreviewReceipt" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-dark text-white py-2 px-3">
-                    <h6 class="modal-title fw-bold mb-0" id="previewReceiptTitle"><i class="fa-solid fa-file-invoice me-2 text-warning"></i>Bukti Kwitansi</h6>
+                    <div class="d-flex align-items-center gap-2">
+                        <h6 class="modal-title fw-bold mb-0" id="previewReceiptTitle"><i class="fa-solid fa-file-invoice me-2 text-warning"></i>Bukti Kwitansi</h6>
+                        <span class="badge bg-warning text-dark d-none" id="previewReceiptCounter">1 / 1</span>
+                    </div>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body text-center bg-light p-3" id="previewReceiptBody"></div>
-                <div class="modal-footer bg-white py-2">
-                    <a href="#" target="_blank" id="previewReceiptDownload" class="btn btn-primary btn-sm fw-semibold"><i class="fa-solid fa-up-right-from-square me-1"></i> Buka / Unduh Asli</a>
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Tutup</button>
+                <div class="modal-body text-center bg-light p-3">
+                    <div id="previewReceiptBody"></div>
+                    <div id="previewReceiptThumbs" class="d-none mt-3 pt-2 border-top d-flex flex-wrap justify-content-center gap-2"></div>
+                </div>
+                <div class="modal-footer bg-white py-2 d-flex justify-content-between align-items-center">
+                    <div class="btn-group btn-group-sm d-none" id="previewReceiptNav">
+                        <button type="button" class="btn btn-outline-dark" id="btnPreviewPrev" onclick="stepReceiptGallery(-1)"><i class="fa-solid fa-chevron-left me-1"></i> Sebelumnya</button>
+                        <button type="button" class="btn btn-outline-dark" id="btnPreviewNext" onclick="stepReceiptGallery(1)">Berikutnya <i class="fa-solid fa-chevron-right ms-1"></i></button>
+                    </div>
+                    <div class="ms-auto d-flex gap-2">
+                        <a href="#" target="_blank" id="previewReceiptDownload" class="btn btn-primary btn-sm fw-semibold"><i class="fa-solid fa-up-right-from-square me-1"></i> Buka / Unduh Asli</a>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Tutup</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1021,8 +1265,9 @@
         let searchTimeout = null;
         let currentPage = 1;
         let currentVendorId = '';
-        let currentReportSource = '';
+        let currentReportSource = 'KANTOR';
         let currentDepartureMonth = '';
+        let currentAllocAlert = '';
         let realCurrentMonthYM = '';
         let availableMonthsList = [];
         let viewMode = 'grouped'; // 'grouped' (Email #297) or 'flat'
@@ -1031,14 +1276,105 @@
         let csCurrentPage = 1;
         let csSearchTimeout = null;
         let csLastItems = [];
+        let csExistingProofs = [];
+        let csRemovedProofPaths = [];
+        let csPendingFiles = [];
+        let csGalleryItems = [];
+        let csGalleryIndex = 0;
+        let csGalleryBaseTitle = 'Bukti Kwitansi';
+        let beliHotelInitialized = false;
+        let bhCurrentPage = 1;
+        let bhCurrentMonth = '';
+        let bhAlertFilter = '';
+        let bhMonthsList = [];
+        let bhSearchTimeout = null;
+        let serverTodayWib = '';
+        let serverTomorrowWib = '';
+
+        function getWibDateStr(offsetDays = 0) {
+            const now = new Date();
+            const wibMs = now.getTime() + (now.getTimezoneOffset() * 60000) + (7 * 3600000) + (offsetDays * 86400000);
+            const d = new Date(wibMs);
+            return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+        }
+
+        function getScheduleAlertMeta(checkIn, checkOut, status) {
+            if (String(status || '').toUpperCase() === 'CANCELLED') {
+                return { rowClass: '', badgesHtml: '' };
+            }
+            const today = serverTodayWib || getWibDateStr(0);
+            const tomorrow = serverTomorrowWib || getWibDateStr(1);
+            const ci = checkIn ? String(checkIn).substring(0, 10) : '';
+            const co = checkOut ? String(checkOut).substring(0, 10) : '';
+            const badges = [];
+            let rowClass = '';
+            if (ci === today) {
+                badges.push('<span class="badge badge-ci-today"><i class="fa-solid fa-right-to-bracket me-1"></i>CHECK-IN HARI INI</span>');
+                rowClass = 'row-ci-today';
+            } else if (ci === tomorrow) {
+                badges.push('<span class="badge badge-ci-tomorrow"><i class="fa-solid fa-calendar-day me-1"></i>CHECK-IN BESOK</span>');
+                if (!rowClass) rowClass = 'row-ci-tomorrow';
+            }
+            if (co === today) {
+                badges.push('<span class="badge badge-co-today"><i class="fa-solid fa-right-from-bracket me-1"></i>CHECK-OUT HARI INI</span>');
+                if (!rowClass) rowClass = 'row-co-today';
+            } else if (co === tomorrow) {
+                badges.push('<span class="badge badge-co-tomorrow"><i class="fa-regular fa-clock me-1"></i>CHECK-OUT BESOK</span>');
+                if (!rowClass) rowClass = 'row-co-tomorrow';
+            }
+            return {
+                rowClass,
+                badgesHtml: badges.length ? `<div class="d-flex flex-wrap gap-1 mt-1">${badges.join('')}</div>` : '',
+            };
+        }
+
+        function updateAlertCounters(prefix, counts) {
+            if (!counts) return;
+            const map = {
+                'ci-today': counts.checkin_today || 0,
+                'ci-tomorrow': counts.checkin_tomorrow || 0,
+                'co-today': counts.checkout_today || 0,
+                'co-tomorrow': counts.checkout_tomorrow || 0,
+            };
+            Object.entries(map).forEach(([k, v]) => {
+                const el = document.getElementById(`cnt-${prefix}-${k}`);
+                if (el) el.innerText = v;
+            });
+        }
+
+        function setAllocAlertFilter(alertKey) {
+            currentAllocAlert = alertKey || '';
+            ['', 'checkin_today', 'checkin_tomorrow', 'checkout_today', 'checkout_tomorrow'].forEach(k => {
+                const id = k ? `alloc-chip-${k}` : 'alloc-chip-all';
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('active', currentAllocAlert === k);
+            });
+            reloadActiveAllocView(1);
+        }
 
         const SHORT_MONTHS_ID = ['jan', 'feb', 'mar', 'apr', 'mei', 'jun', 'jul', 'agu', 'sep', 'okt', 'nov', 'des'];
         const TITLE_MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
+        // HELPER TANGGAL AMAN TIMEZONE WIB (EMAIL #365)
+        function extractLocalDateYmd(dateStr) {
+            if (!dateStr) return '';
+            const raw = String(dateStr).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+            if (/^\d{4}-\d{2}-\d{2}[T\s]/.test(raw) && (raw.endsWith('Z') || /[+-]\d{2}:?\d{2}$/.test(raw))) {
+                const dt = new Date(raw);
+                if (!isNaN(dt.getTime())) {
+                    const wib = new Date(dt.getTime() + (7 * 3600000));
+                    return `${wib.getUTCFullYear()}-${String(wib.getUTCMonth() + 1).padStart(2, '0')}-${String(wib.getUTCDate()).padStart(2, '0')}`;
+                }
+            }
+            const m = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+            return m ? m[1] : raw.substring(0, 10);
+        }
+
         // FORMAT TANGGAL EMAIL #347: "6 jan 27" & "6 jan 27 s/d 10 jan 27"
         function formatShortDateID(dateStr) {
             if (!dateStr) return '-';
-            const s = String(dateStr).trim().substring(0, 10);
+            const s = extractLocalDateYmd(dateStr);
             const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
             if (!m) return s;
             const yr = m[1].substring(2, 4);
@@ -1213,7 +1549,8 @@
             const source = document.getElementById('filter-source').value;
 
             let url = `/api/v1/namiroh-hotel/groups-allocations?page=${page}&per_page=${currentDepartureMonth ? 100 : 25}&sort_dir=asc`;
-            if (currentDepartureMonth) url += `&departure_month=${encodeURIComponent(currentDepartureMonth)}`;
+            if (currentDepartureMonth && !currentAllocAlert) url += `&departure_month=${encodeURIComponent(currentDepartureMonth)}`;
+            if (currentAllocAlert) url += `&schedule_alert=${encodeURIComponent(currentAllocAlert)}`;
             if (keyword) url += `&search=${encodeURIComponent(keyword)}`;
             if (city) url += `&city=${encodeURIComponent(city)}`;
             if (status) url += `&status=${encodeURIComponent(status)}`;
@@ -1222,6 +1559,9 @@
             fetch(url, { headers: { 'Accept': 'application/json' } })
                 .then(r => r.json()).then(res => {
                     const paginated = res.data || {};
+                    if (paginated.today_wib) serverTodayWib = paginated.today_wib;
+                    if (paginated.tomorrow_wib) serverTomorrowWib = paginated.tomorrow_wib;
+                    updateAlertCounters('alloc', paginated.alert_counts);
                     const groups = paginated.data || [];
                     const total = paginated.total || 0;
                     const from = paginated.from || 0;
@@ -1279,7 +1619,10 @@
                                 <td rowspan="${rowCount}" class="group-merged-cell p-2" style="${cellAccent}">
                                     <div class="d-flex justify-content-between align-items-start gap-1">
                                         <div>${catBadge}</div>
-                                        <button class="btn btn-outline-danger btn-action" title="Hapus Grup" onclick="deleteGroupWithReason(${g.id}, '${safeNameJs}')"><i class="fa-solid fa-trash"></i></button>
+                                        <div class="d-flex gap-1">
+                                            <button class="btn btn-outline-primary btn-action" title="Edit Grup &amp; Hotel" onclick="openEditGroupModal(${g.id})"><i class="fa-solid fa-pen-to-square"></i></button>
+                                            <button class="btn btn-outline-danger btn-action" title="Hapus Grup" onclick="deleteGroupWithReason(${g.id}, '${safeNameJs}')"><i class="fa-solid fa-trash"></i></button>
+                                        </div>
                                     </div>
                                     <div class="fw-bold text-dark fs-6 mt-1">${safeName}</div>
                                     <div class="mt-1"><span class="badge bg-secondary">${g.total_pax || 0} PAX</span>${dur}</div>
@@ -1298,13 +1641,14 @@
                                     const statusClass = getStatusBadgeClass(a.reservation_hotel_status);
                                     const stepTag = `<small class="text-muted d-block">#${idx + 1}</small>`;
 
+                                    const alertMeta = getScheduleAlertMeta(a.check_in, a.check_out, a.reservation_hotel_status);
                                     rowsHtml += `
-                                        <tr id="row-alloc-${a.id}">
+                                        <tr id="row-alloc-${a.id}" class="${alertMeta.rowClass}">
                                             ${idx === 0 ? mergedGroupTd : ''}
                                             <td class="text-center" style="width: 8%;"><span class="badge ${cityBadge}">${a.city}</span>${stepTag}</td>
                                             <td class="fw-bold" style="width: 16%;">${escHtml(a.hotel_name_raw)}</td>
                                             <td style="width: 13%;"><span class="badge bg-light text-dark border">${supName}</span></td>
-                                            <td style="width: 13%;"><small class="fw-semibold">${dateRangeLabel} <span class="text-primary">(${a.total_nights}N)</span></small></td>
+                                            <td style="width: 13%;"><small class="fw-semibold">${dateRangeLabel} <span class="text-primary">(${a.total_nights}N)</span></small>${alertMeta.badgesHtml}</td>
                                             <td style="width: 13%;"><small class="fw-semibold">${escHtml(a.room_summary_text || '-')}</small></td>
                                             <td style="width: 9%;"><small class="text-muted">${voucherText}</small></td>
                                             <td style="width: 7%;">
@@ -1381,7 +1725,8 @@
             const source = document.getElementById('filter-source').value;
 
             let url = `/api/v1/namiroh-hotel/allocations?operational_only=1&page=${page}&per_page=${currentDepartureMonth ? 100 : 25}&sort_dir=asc`;
-            if (currentDepartureMonth) url += `&departure_month=${encodeURIComponent(currentDepartureMonth)}`;
+            if (currentDepartureMonth && !currentAllocAlert) url += `&departure_month=${encodeURIComponent(currentDepartureMonth)}`;
+            if (currentAllocAlert) url += `&schedule_alert=${encodeURIComponent(currentAllocAlert)}`;
             if (keyword) url += `&search=${encodeURIComponent(keyword)}`;
             if (city) url += `&city=${encodeURIComponent(city)}`;
             if (status) url += `&reservation_hotel_status=${encodeURIComponent(status)}`;
@@ -1401,11 +1746,12 @@
                         const bCode = g.office_brand || detectBrandFromName(g.group_name);
                         const bStyle = bCode ? OFFICE_BRAND_STYLES[bCode] : null;
                         const badge = bStyle ? `<span class="badge ${bStyle.badge} me-1">${bStyle.label}</span>` : '<span class="badge brand-badge-AGEN me-1">AGEN</span>';
-                        return `<tr id="row-alloc-${a.id}">
+                        const alertMeta = getScheduleAlertMeta(a.check_in, a.check_out, a.reservation_hotel_status);
+                        return `<tr id="row-alloc-${a.id}" class="${alertMeta.rowClass}">
                             <td>${badge}<b>${escHtml(g.group_name || '-')}</b><br><small class="text-muted">Keb: ${formatShortDateID(g.departure_date)}</small></td>
                             <td><span class="badge ${a.city === 'MADINAH' ? 'badge-madinah' : 'badge-makkah'}">${a.city}</span></td>
                             <td class="fw-bold">${escHtml(a.hotel_name_raw)}</td>
-                            <td><small class="fw-semibold">${formatDateRangeID(a.check_in, a.check_out)}</small></td>
+                            <td><small class="fw-semibold">${formatDateRangeID(a.check_in, a.check_out)}</small>${alertMeta.badgesHtml}</td>
                             <td class="text-center">${a.total_nights}N</td>
                             <td><small>${escHtml(a.room_summary_text || '-')}</small></td>
                             <td><small>${a.supplier ? escHtml(a.supplier.name) : '-'}<br>${a.voucher_number ? 'No: '+escHtml(a.voucher_number) : ''}</small></td>
@@ -1417,7 +1763,10 @@
                                 <option value="PENDING" ${a.reservation_hotel_status==='PENDING'?'selected':''}>PENDING</option>
                                 <option value="CANCELLED" ${a.reservation_hotel_status==='CANCELLED'?'selected':''}>CANCELLED</option>
                             </select></td>
-                            <td class="text-center"><button class="btn btn-outline-danger btn-action" onclick="deleteAllocationWithReason(${a.id})"><i class="fa-solid fa-trash"></i></button></td>
+                            <td class="text-center text-nowrap">
+                                <button class="btn btn-outline-primary btn-action me-1" title="Edit Grup" onclick="openEditGroupModal(${g.id})"><i class="fa-solid fa-pen-to-square"></i></button>
+                                <button class="btn btn-outline-danger btn-action" title="Hapus Hotel" onclick="deleteAllocationWithReason(${a.id})"><i class="fa-solid fa-trash"></i></button>
+                            </td>
                         </tr>`;
                     }).join('');
                     renderPaginationLinks(currentPage, p.last_page || 1);
@@ -1515,7 +1864,9 @@
                             Swal.fire({ icon: 'success', title: 'Terhapus!', text: 'Grup rombongan berhasil dihapus.', timer: 2000, showConfirmButton: false });
                             loadDepartureMonths(false);
                             loadGroupCentricAllocations(currentPage);
+                            if (beliHotelInitialized) { loadBeliHotelMonths(false); loadBeliHotelAllocations(bhCurrentPage); }
                             loadOverallStats();
+                            generateReport();
                         }
                     });
                 }
@@ -1548,7 +1899,10 @@
                             Swal.fire({ icon: 'success', title: 'Terhapus!', text: 'Alokasi dan log audit berhasil dicatat.', timer: 2000, showConfirmButton: false });
                             const row = document.getElementById(`row-alloc-${id}`);
                             if (row) row.remove();
+                            const bhRow = document.getElementById(`row-bh-alloc-${id}`);
+                            if (bhRow) bhRow.remove();
                             loadOverallStats();
+                            generateReport();
                         }
                     });
                 }
@@ -1688,7 +2042,7 @@
                             } else if (charge > 0) {
                                 payBadge = `<span class="badge bg-danger px-2 py-1"><i class="fa-solid fa-circle-exclamation me-1"></i>BELUM LUNAS<br><small>${charge.toLocaleString()} SAR</small></span>`;
                             } else {
-                                payBadge = '<span class="badge bg-success px-2 py-1"><i class="fa-solid fa-check-circle me-1"></i>LUNAS</span>';
+                                payBadge = '<span class="badge bg-secondary-subtle text-secondary border px-2 py-1"><i class="fa-regular fa-circle-question me-1"></i>BELUM ADA HARGA</span>';
                             }
 
                             return `
@@ -1753,7 +2107,7 @@
 
                             return `
                                 <tr id="row-pay-${p.id}">
-                                    <td><b>${p.payment_date}</b></td>
+                                    <td><b>${formatShortDateID(p.payment_date)}</b></td>
                                     <td><span class="fw-bold">${sup}</span></td>
                                     <td>
                                         <select class="form-select inline-select" onchange="inlineUpdatePaymentMethod(${p.id}, this.value)">
@@ -2049,16 +2403,35 @@
                             `;
                         }
 
+                        const proofs = getPaymentProofItems(p);
+                        let proofsHtml = '';
+                        if (proofs.length > 0) {
+                            proofsHtml = `
+                                <div class="mt-3">
+                                    <h6 class="fw-bold text-dark"><i class="fa-solid fa-paperclip me-1"></i> Bukti Kwitansi (${proofs.length} File)</h6>
+                                    <div class="d-flex flex-wrap gap-2 mt-2">
+                                        ${proofs.map((pf, idx) => `
+                                            <button type="button" class="btn btn-outline-success btn-sm" onclick="openPaymentReceiptGallery(${p.id}, ${idx})">
+                                                <i class="fa-solid ${pf.is_pdf ? 'fa-file-pdf text-danger' : 'fa-image'} me-1"></i> Kwitansi #${idx + 1}
+                                            </button>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            `;
+                        }
+
                         modalBody.innerHTML = `
                             <div class="p-3 bg-light rounded">
                                 <div><b>Vendor Muassasah:</b> <span class="text-primary fw-bold">${sup}</span></div>
-                                <div><b>Tanggal:</b> ${p.payment_date}</div>
+                                ${p.note_date ? `<div><b>Tanggal Note:</b> ${formatShortDateID(p.note_date)}</div>` : ''}
+                                <div><b>Tanggal Dibayarkan:</b> ${formatShortDateID(p.payment_date)}</div>
                                 <div><b>Metode:</b> <span class="badge ${p.payment_method === 'CASH_SAUDI' ? 'bg-success' : 'bg-primary'}">${p.payment_method}</span></div>
                                 <div><b>Nominal SAR:</b> <span class="fs-5 fw-bold text-success">${Number(p.amount_sar).toLocaleString(undefined, {minimumFractionDigits: 2})} SAR</span></div>
                                 <div><b>No. Referensi:</b> ${p.payment_reference || '-'}</div>
                                 <div><b>Terkait Rombongan:</b> ${grp}</div>
                                 <div><b>Catatan:</b> ${p.remarks || '-'}</div>
                             </div>
+                            ${proofsHtml}
                             ${itemsHtml}
                         `;
                     }
@@ -2288,6 +2661,7 @@
                     bootstrap.Modal.getInstance(document.getElementById('modalAddGroup')).hide();
                     loadDepartureMonths(false);
                     reloadActiveAllocView(1);
+                    if (beliHotelInitialized) { loadBeliHotelMonths(false); loadBeliHotelAllocations(1); }
                     loadVendorAllocations10Col();
                     loadOverallStats();
                     generateReport();
@@ -2314,6 +2688,12 @@
             fetch('/api/v1/namiroh-hotel/groups?per_page=1', { headers: { 'Accept': 'application/json' } })
                 .then(r => r.json()).then(d => {
                     document.getElementById('stat-groups').innerText = (d.data?.total || 0).toLocaleString();
+                }).catch(() => {});
+
+            fetch('/api/v1/namiroh-hotel/groups?source_category=BELI_HOTEL&per_page=1', { headers: { 'Accept': 'application/json' } })
+                .then(r => r.json()).then(d => {
+                    const b = document.getElementById('nav-badge-beli-hotel');
+                    if (b) b.innerText = (d.data?.total || 0).toLocaleString();
                 }).catch(() => {});
 
             fetch('/api/v1/namiroh-hotel/allocations?per_page=1', { headers: { 'Accept': 'application/json' } })
@@ -2354,12 +2734,15 @@
                 btn.innerHTML = '<i class="fa-solid fa-upload me-1"></i> Proses Import Alokasi';
                 if (res.status && res.data) {
                     const d = res.data;
-                    const successMsg = `Berhasil mengimpor: <b>${d.total_groups || 0} Grup</b>, <b>${d.total_allocations || 0} Alokasi Hotel</b>, dan <b>${d.total_rooms || 0} Unit Kamar</b>.`;
+                    const successMsg = `Berhasil mengimpor: <b>${d.total_groups || 0} Grup Keberangkatan</b>, <b>${d.total_beli_hotel || 0} Beli Hotel</b>, <b>${d.total_allocations || 0} Alokasi Hotel</b>, dan <b>${d.total_rooms || 0} Unit Kamar</b>.`;
                     resDiv.innerHTML = `<div class="alert alert-success py-2">${successMsg}</div>`;
                     Swal.fire({ icon: 'success', title: 'Import Sukses!', html: successMsg });
                     loadOverallStats();
+                    loadDepartureMonths(false);
                     loadGroupCentricAllocations(1);
+                    if (beliHotelInitialized) { loadBeliHotelMonths(false); loadBeliHotelAllocations(1); }
                     loadVendorAllocations10Col();
+                    generateReport();
                 } else {
                     resDiv.innerHTML = `<div class="alert alert-danger py-2">${res.message || 'Gagal'}</div>`;
                     Swal.fire('Gagal Import', res.message || 'Gagal', 'error');
@@ -2519,6 +2902,27 @@
                 });
         }
 
+        function getPaymentProofItems(p) {
+            if (!p) return [];
+            if (Array.isArray(p.proof_urls) && p.proof_urls.length > 0) {
+                return p.proof_urls.map((it, idx) => ({
+                    path: it.path || '',
+                    url: it.url || '',
+                    filename: it.filename || `Kwitansi ${idx + 1}`,
+                    is_pdf: !!it.is_pdf || /\.pdf$/i.test(it.url || ''),
+                })).filter(it => it.url);
+            }
+            if (p.proof_url) {
+                return [{
+                    path: p.proof_file || '',
+                    url: p.proof_url,
+                    filename: (p.proof_file || p.proof_url).split('/').pop() || 'Kwitansi 1',
+                    is_pdf: /\.pdf$/i.test(p.proof_url),
+                }];
+            }
+            return [];
+        }
+
         function renderCashSaudiRow(p, rowNo) {
             const amt = parseFloat(p.amount_sar) || 0;
             const supName = p.supplier ? escHtml(p.supplier.name) : `Vendor #${p.supplier_id}`;
@@ -2529,11 +2933,15 @@
             const refHtml = p.payment_reference ? `<div class="small text-muted mt-1">#${escHtml(p.payment_reference)}</div>` : '';
             const remHtml = p.remarks ? `<div class="small text-muted text-truncate" style="max-width:200px;" title="${escHtml(p.remarks)}">${escHtml(p.remarks)}</div>` : '';
 
+            const proofs = getPaymentProofItems(p);
             let receiptCell = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Belum Upload</span>';
-            if (p.proof_url) {
-                const safeUrl = escHtml(p.proof_url);
-                const safeTitle = escHtml(`Kwitansi - ${p.supplier?.name || ''} (${payDt})`).replace(/'/g, "\\'");
-                receiptCell = `<button type="button" class="btn btn-outline-success cs-receipt-btn" onclick="previewReceiptModal('${safeUrl}', '${safeTitle}')"><i class="fa-solid fa-file-invoice"></i> Lihat</button>${refHtml}`;
+            if (proofs.length === 1) {
+                receiptCell = `<button type="button" class="btn btn-outline-success cs-receipt-btn" onclick="openPaymentReceiptGallery(${p.id}, 0)"><i class="fa-solid fa-file-invoice"></i> Lihat</button>${refHtml}`;
+            } else if (proofs.length > 1) {
+                const quickPills = proofs.slice(0, 4).map((_, idx) =>
+                    `<button type="button" class="btn btn-light border py-0 px-1" style="font-size:0.7rem;" title="Lihat Kwitansi #${idx + 1}" onclick="openPaymentReceiptGallery(${p.id}, ${idx})">#${idx + 1}</button>`
+                ).join('') + (proofs.length > 4 ? `<span class="small text-muted">+${proofs.length - 4}</span>` : '');
+                receiptCell = `<button type="button" class="btn btn-outline-success cs-receipt-btn" onclick="openPaymentReceiptGallery(${p.id}, 0)"><i class="fa-solid fa-images"></i> ${proofs.length} Kwitansi</button><div class="d-flex justify-content-center flex-wrap gap-1 mt-1">${quickPills}</div>${refHtml}`;
             } else if (p.payment_reference) {
                 receiptCell = `<span class="badge bg-info-subtle text-dark border">${escHtml(p.payment_reference)}</span><div class="small text-muted">Tanpa foto</div>`;
             }
@@ -2604,15 +3012,15 @@
         function openCashSaudiModal(editItem = null) {
             const form = document.getElementById('formCashSaudi');
             form.reset();
-            const todayIso = new Date().toISOString().substring(0, 10);
+            const todayIso = getWibDateStr(0);
             document.getElementById('cs-edit-id').value = editItem ? editItem.id : '';
             document.getElementById('cs-remove-proof').value = '0';
             document.getElementById('modalCashSaudiTitle').innerHTML = editItem
                 ? '<i class="fa-solid fa-pen-to-square me-2"></i>Edit Pembayaran Cash Saudi'
                 : '<i class="fa-solid fa-money-bill-trend-up me-2"></i>Catat Pembayaran Cash Saudi';
 
-            document.getElementById('cs-note-date').value = editItem && editItem.note_date ? String(editItem.note_date).substring(0, 10) : todayIso;
-            document.getElementById('cs-payment-date').value = editItem && editItem.payment_date ? String(editItem.payment_date).substring(0, 10) : todayIso;
+            document.getElementById('cs-note-date').value = editItem && editItem.note_date ? extractLocalDateYmd(editItem.note_date) : todayIso;
+            document.getElementById('cs-payment-date').value = editItem && editItem.payment_date ? extractLocalDateYmd(editItem.payment_date) : todayIso;
             document.getElementById('cs-supplier-id').value = editItem ? (editItem.supplier_id || '') : '';
             document.getElementById('cs-amount-sar').value = editItem ? (editItem.amount_sar || '') : '';
             document.getElementById('cs-paid-by').value = editItem ? (editItem.paid_by || '') : '';
@@ -2620,18 +3028,10 @@
             document.getElementById('cs-payment-ref').value = editItem ? (editItem.payment_reference || '') : '';
             document.getElementById('cs-remarks').value = editItem ? (editItem.remarks || '') : '';
 
-            const wrap = document.getElementById('cs-proof-preview-wrap');
-            const cont = document.getElementById('cs-proof-preview-content');
-            if (editItem && editItem.proof_url) {
-                wrap.classList.remove('d-none');
-                const isPdf = /\.pdf$/i.test(editItem.proof_url);
-                cont.innerHTML = isPdf
-                    ? `<i class="fa-solid fa-file-pdf text-danger fs-4"></i><a href="${escHtml(editItem.proof_url)}" target="_blank" class="small fw-bold">Lihat Kwitansi PDF Terlampir</a>`
-                    : `<img src="${escHtml(editItem.proof_url)}" style="height:44px;width:44px;object-fit:cover;border-radius:6px;border:1px solid #ccc;"><a href="${escHtml(editItem.proof_url)}" target="_blank" class="small fw-bold">Kwitansi Terlampir</a>`;
-            } else {
-                wrap.classList.add('d-none');
-                cont.innerHTML = '';
-            }
+            csExistingProofs = editItem ? getPaymentProofItems(editItem) : [];
+            csRemovedProofPaths = [];
+            csPendingFiles = [];
+            renderCashSaudiProofList();
             new bootstrap.Modal(document.getElementById('modalCashSaudi')).show();
         }
 
@@ -2642,29 +3042,92 @@
                 .then(r => r.json()).then(res => { if (res.status && res.data) openCashSaudiModal(res.data); });
         }
 
-        function onCashSaudiFileSelected(input) {
+        function renderCashSaudiProofList() {
             const wrap = document.getElementById('cs-proof-preview-wrap');
             const cont = document.getElementById('cs-proof-preview-content');
-            document.getElementById('cs-remove-proof').value = '0';
-            if (!input.files || !input.files[0]) return;
-            const file = input.files[0];
-            wrap.classList.remove('d-none');
-            if (file.type === 'application/pdf') {
-                cont.innerHTML = `<i class="fa-solid fa-file-pdf text-danger fs-4"></i><span class="small fw-semibold">${escHtml(file.name)} (${Math.round(file.size/1024)} KB)</span>`;
-            } else {
-                const reader = new FileReader();
-                reader.onload = e => {
-                    cont.innerHTML = `<img src="${e.target.result}" style="height:44px;width:44px;object-fit:cover;border-radius:6px;border:1px solid #ccc;"><span class="small fw-semibold">${escHtml(file.name)}</span>`;
-                };
-                reader.readAsDataURL(file);
+            const lbl = document.getElementById('cs-proof-count-label');
+            const total = csExistingProofs.length + csPendingFiles.length;
+            if (total === 0) {
+                wrap.classList.add('d-none');
+                cont.innerHTML = '';
+                if (lbl) lbl.innerHTML = '<i class="fa-solid fa-paperclip me-1 text-success"></i>0 Kwitansi Terlampir';
+                return;
             }
+            wrap.classList.remove('d-none');
+            if (lbl) lbl.innerHTML = `<i class="fa-solid fa-paperclip me-1 text-success"></i>${total} Kwitansi (${csExistingProofs.length} tersimpan, ${csPendingFiles.length} baru)`;
+
+            const existingHtml = csExistingProofs.map((item, idx) => {
+                const thumb = item.is_pdf
+                    ? `<div class="d-flex align-items-center justify-content-center bg-white border rounded" style="height:44px;width:44px;"><i class="fa-solid fa-file-pdf text-danger fs-5"></i></div>`
+                    : `<img src="${escHtml(item.url)}" style="height:44px;width:44px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;">`;
+                return `<div class="d-flex align-items-center gap-2 bg-white border rounded p-1 pe-2 shadow-sm" style="max-width:230px;"><a href="${escHtml(item.url)}" target="_blank">${thumb}</a><div class="overflow-hidden" style="min-width:0;"><div class="small fw-semibold text-truncate">Kwitansi #${idx + 1}</div><a href="${escHtml(item.url)}" target="_blank" class="small text-primary" style="font-size:0.7rem;">Lihat</a></div><button type="button" class="btn btn-outline-danger btn-sm py-0 px-1 ms-1" title="Hapus kwitansi ini" onclick="removeExistingCashSaudiProof(${idx})"><i class="fa-solid fa-xmark"></i></button></div>`;
+            }).join('');
+
+            const pendingHtml = csPendingFiles.map((entry, idx) => {
+                const thumb = entry.isPdf
+                    ? `<div class="d-flex align-items-center justify-content-center bg-white border rounded" style="height:44px;width:44px;"><i class="fa-solid fa-file-pdf text-danger fs-5"></i></div>`
+                    : (entry.previewUrl
+                        ? `<img src="${entry.previewUrl}" style="height:44px;width:44px;object-fit:cover;border-radius:6px;border:1px solid #198754;">`
+                        : `<div class="d-flex align-items-center justify-content-center bg-white border rounded" style="height:44px;width:44px;"><i class="fa-regular fa-image text-success fs-5"></i></div>`);
+                return `<div class="d-flex align-items-center gap-2 bg-success-subtle border border-success-subtle rounded p-1 pe-2" style="max-width:230px;">${thumb}<div class="overflow-hidden" style="min-width:0;"><div class="small fw-semibold text-truncate" title="${escHtml(entry.file.name)}">${escHtml(entry.file.name)}</div><div class="text-success" style="font-size:0.7rem;">Baru • ${Math.max(1, Math.round(entry.file.size / 1024))} KB</div></div><button type="button" class="btn btn-outline-danger btn-sm py-0 px-1 ms-1" title="Batal unggah" onclick="removePendingCashSaudiProof(${idx})"><i class="fa-solid fa-xmark"></i></button></div>`;
+            }).join('');
+
+            cont.innerHTML = existingHtml + pendingHtml;
+        }
+
+        function onCashSaudiFileSelected(input) {
+            if (!input.files || input.files.length === 0) return;
+            document.getElementById('cs-remove-proof').value = '0';
+            const files = Array.from(input.files);
+            let skippedLimit = false;
+            files.forEach(file => {
+                if (csExistingProofs.length + csPendingFiles.length >= 10) {
+                    skippedLimit = true;
+                    return;
+                }
+                const dup = csPendingFiles.some(x => x.file.name === file.name && x.file.size === file.size && x.file.lastModified === file.lastModified);
+                if (dup) return;
+                const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+                const entry = { file, isPdf, previewUrl: null };
+                csPendingFiles.push(entry);
+                if (!isPdf) {
+                    const reader = new FileReader();
+                    reader.onload = e => {
+                        entry.previewUrl = e.target.result;
+                        renderCashSaudiProofList();
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+            input.value = '';
+            if (skippedLimit) {
+                Swal.fire({ icon: 'info', title: 'Maksimal 10 Kwitansi', text: 'Setiap transaksi dapat melampirkan hingga 10 file kwitansi.', timer: 2200, showConfirmButton: false });
+            }
+            renderCashSaudiProofList();
+        }
+
+        function removeExistingCashSaudiProof(idx) {
+            const removed = csExistingProofs.splice(idx, 1)[0];
+            if (removed && removed.path && !csRemovedProofPaths.includes(removed.path)) {
+                csRemovedProofPaths.push(removed.path);
+            }
+            renderCashSaudiProofList();
+        }
+
+        function removePendingCashSaudiProof(idx) {
+            csPendingFiles.splice(idx, 1);
+            renderCashSaudiProofList();
         }
 
         function clearCashSaudiProof() {
             document.getElementById('cs-proof-file').value = '';
+            csExistingProofs.forEach(item => {
+                if (item.path && !csRemovedProofPaths.includes(item.path)) csRemovedProofPaths.push(item.path);
+            });
+            csExistingProofs = [];
+            csPendingFiles = [];
             document.getElementById('cs-remove-proof').value = '1';
-            document.getElementById('cs-proof-preview-wrap').classList.add('d-none');
-            document.getElementById('cs-proof-preview-content').innerHTML = '';
+            renderCashSaudiProofList();
         }
 
         document.getElementById('formCashSaudi').addEventListener('submit', function(e) {
@@ -2682,8 +3145,12 @@
             fd.append('payment_reference', document.getElementById('cs-payment-ref').value.trim());
             fd.append('remarks', document.getElementById('cs-remarks').value.trim());
             fd.append('remove_proof_file', document.getElementById('cs-remove-proof').value);
-            const fileInput = document.getElementById('cs-proof-file');
-            if (fileInput && fileInput.files && fileInput.files[0]) fd.append('proof_file', fileInput.files[0]);
+            if (csRemovedProofPaths.length > 0) {
+                fd.append('remove_proof_paths', JSON.stringify(csRemovedProofPaths));
+            }
+            csPendingFiles.forEach(entry => {
+                if (entry && entry.file) fd.append('proof_files[]', entry.file);
+            });
 
             const url = editId
                 ? `/api/v1/namiroh-hotel/finance/payments/${editId}/update`
@@ -2714,14 +3181,82 @@
                 });
         });
 
+        function openPaymentReceiptGallery(paymentId, startIdx = 0) {
+            const p = csLastItems.find(x => String(x.id) === String(paymentId));
+            if (p) {
+                const proofs = getPaymentProofItems(p);
+                const title = `Kwitansi - ${p.supplier?.name || ''} (${formatShortDateID(p.payment_date)})`;
+                previewReceiptGallery(proofs, title, startIdx);
+                return;
+            }
+            fetch(`/api/v1/namiroh-hotel/finance/payments/${paymentId}`, { headers: { 'Accept': 'application/json' } })
+                .then(r => r.json()).then(res => {
+                    if (res.status && res.data) {
+                        const proofs = getPaymentProofItems(res.data);
+                        const title = `Kwitansi - ${res.data.supplier?.name || ''} (${formatShortDateID(res.data.payment_date)})`;
+                        previewReceiptGallery(proofs, title, startIdx);
+                    }
+                });
+        }
+
         function previewReceiptModal(url, title) {
-            document.getElementById('previewReceiptTitle').innerHTML = `<i class="fa-solid fa-file-invoice me-2 text-warning"></i>${escHtml(title || 'Bukti Kwitansi')}`;
-            document.getElementById('previewReceiptDownload').href = url;
-            const body = document.getElementById('previewReceiptBody');
-            body.innerHTML = /\.pdf$/i.test(url)
-                ? `<iframe src="${escHtml(url)}" style="width:100%;height:70vh;border:none;border-radius:6px;"></iframe>`
-                : `<img src="${escHtml(url)}" class="img-fluid rounded shadow-sm" style="max-height:70vh;" alt="Bukti Kwitansi">`;
+            previewReceiptGallery([{ url, filename: 'Kwitansi', is_pdf: /\.pdf$/i.test(url) }], title, 0);
+        }
+
+        function previewReceiptGallery(items, title, startIdx = 0) {
+            if (!Array.isArray(items) || items.length === 0) return;
+            csGalleryItems = items;
+            csGalleryBaseTitle = title || 'Bukti Kwitansi';
+            csGalleryIndex = Math.max(0, Math.min(startIdx, items.length - 1));
+            renderReceiptGallerySlide();
             new bootstrap.Modal(document.getElementById('modalPreviewReceipt')).show();
+        }
+
+        function stepReceiptGallery(delta) {
+            if (!csGalleryItems.length) return;
+            csGalleryIndex = (csGalleryIndex + delta + csGalleryItems.length) % csGalleryItems.length;
+            renderReceiptGallerySlide();
+        }
+
+        function selectReceiptGallerySlide(idx) {
+            if (idx < 0 || idx >= csGalleryItems.length) return;
+            csGalleryIndex = idx;
+            renderReceiptGallerySlide();
+        }
+
+        function renderReceiptGallerySlide() {
+            const item = csGalleryItems[csGalleryIndex];
+            if (!item) return;
+            const total = csGalleryItems.length;
+            document.getElementById('previewReceiptTitle').innerHTML = `<i class="fa-solid fa-file-invoice me-2 text-warning"></i>${escHtml(csGalleryBaseTitle)}`;
+            const counter = document.getElementById('previewReceiptCounter');
+            const nav = document.getElementById('previewReceiptNav');
+            const thumbs = document.getElementById('previewReceiptThumbs');
+
+            if (total > 1) {
+                counter.classList.remove('d-none');
+                counter.innerText = `${csGalleryIndex + 1} / ${total}`;
+                nav.classList.remove('d-none');
+                thumbs.classList.remove('d-none');
+                thumbs.innerHTML = csGalleryItems.map((it, idx) => {
+                    const activeCls = idx === csGalleryIndex ? 'border-primary border-2 shadow-sm' : 'border-secondary-subtle opacity-75';
+                    const inner = it.is_pdf
+                        ? `<div class="d-flex flex-column align-items-center justify-content-center bg-white" style="width:62px;height:52px;"><i class="fa-solid fa-file-pdf text-danger fs-5"></i><small style="font-size:0.65rem;">PDF #${idx + 1}</small></div>`
+                        : `<img src="${escHtml(it.url)}" style="width:62px;height:52px;object-fit:cover;display:block;">`;
+                    return `<button type="button" class="btn p-0 overflow-hidden rounded border ${activeCls}" onclick="selectReceiptGallerySlide(${idx})" title="Kwitansi #${idx + 1}">${inner}</button>`;
+                }).join('');
+            } else {
+                counter.classList.add('d-none');
+                nav.classList.add('d-none');
+                thumbs.classList.add('d-none');
+                thumbs.innerHTML = '';
+            }
+
+            document.getElementById('previewReceiptDownload').href = item.url;
+            const body = document.getElementById('previewReceiptBody');
+            body.innerHTML = item.is_pdf
+                ? `<iframe src="${escHtml(item.url)}" style="width:100%;height:68vh;border:none;border-radius:6px;"></iframe>`
+                : `<img src="${escHtml(item.url)}" class="img-fluid rounded shadow-sm" style="max-height:68vh;" alt="Bukti Kwitansi">`;
         }
         function deleteCashSaudiPayment(id) {
             Swal.fire({
@@ -2760,29 +3295,38 @@
                 Swal.fire('Info', 'Tidak ada data Cash Saudi untuk diekspor.', 'info');
                 return;
             }
-            const headers = ['No', 'Tgl Note Pembayaran', 'Tgl Dibayarkan', 'Syarikah', 'Total Pembayaran (SAR)', 'Yang Membayarkan', 'Penerima Pembayaran', 'No Kwitansi', 'Link Kwitansi', 'Keterangan'];
-            const rows = csLastItems.map((p, i) => [
-                i + 1,
-                p.note_date ? formatShortDateID(p.note_date) : '-',
-                formatShortDateID(p.payment_date),
-                p.supplier ? p.supplier.name : '',
-                parseFloat(p.amount_sar || 0).toFixed(2),
-                p.paid_by || '',
-                p.received_by || '',
-                p.payment_reference || '',
-                p.proof_url ? (window.location.origin + p.proof_url) : '',
-                p.remarks || ''
-            ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+            const headers = ['No', 'Tgl Note Pembayaran', 'Tgl Dibayarkan', 'Syarikah', 'Total Pembayaran (SAR)', 'Yang Membayarkan', 'Penerima Pembayaran', 'No Kwitansi', 'Jumlah Kwitansi', 'Link Kwitansi', 'Keterangan'];
+            const rows = csLastItems.map((p, i) => {
+                const proofs = getPaymentProofItems(p);
+                const links = proofs.map(pf => (pf.url.startsWith('http') ? pf.url : (window.location.origin + pf.url))).join(' | ');
+                return [
+                    i + 1,
+                    p.note_date ? formatShortDateID(p.note_date) : '-',
+                    formatShortDateID(p.payment_date),
+                    p.supplier ? p.supplier.name : '',
+                    parseFloat(p.amount_sar || 0).toFixed(2),
+                    p.paid_by || '',
+                    p.received_by || '',
+                    p.payment_reference || '',
+                    proofs.length,
+                    links,
+                    p.remarks || ''
+                ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',');
+            });
             const blob = new Blob(["\uFEFF" + headers.join(',') + "\n" + rows.join("\n")], { type: 'text/csv;charset=utf-8;' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = `report_pembayaran_cash_saudi_${new Date().toISOString().substring(0, 10)}.csv`;
+            a.download = `report_pembayaran_cash_saudi_${getWibDateStr(0)}.csv`;
             a.click();
         }
 
         function printCashSaudiReport() {
             const win = window.open('', '_blank', 'width=1050,height=700');
-            const rowsHtml = (csLastItems || []).map((p, i) => `<tr><td style="text-align:center;">${i + 1}</td><td>${p.note_date ? formatShortDateID(p.note_date) : '-'}</td><td>${formatShortDateID(p.payment_date)}</td><td><b>${escHtml(p.supplier?.name || '-')}</b></td><td style="text-align:right;font-weight:bold;">${Number(p.amount_sar || 0).toLocaleString('id-ID', { minimumFractionDigits: 2 })} SAR</td><td>${escHtml(p.paid_by || '-')}</td><td>${escHtml(p.received_by || '-')}</td><td>${escHtml(p.payment_reference || (p.proof_url ? 'Terlampir' : '-'))}</td></tr>`).join('');
+            const rowsHtml = (csLastItems || []).map((p, i) => {
+                const proofs = getPaymentProofItems(p);
+                const kwLabel = [p.payment_reference || '', proofs.length > 0 ? `${proofs.length} file terlampir` : ''].filter(Boolean).join(' • ') || '-';
+                return `<tr><td style="text-align:center;">${i + 1}</td><td>${p.note_date ? formatShortDateID(p.note_date) : '-'}</td><td>${formatShortDateID(p.payment_date)}</td><td><b>${escHtml(p.supplier?.name || '-')}</b></td><td style="text-align:right;font-weight:bold;">${Number(p.amount_sar || 0).toLocaleString('id-ID', { minimumFractionDigits: 2 })} SAR</td><td>${escHtml(p.paid_by || '-')}</td><td>${escHtml(p.received_by || '-')}</td><td>${escHtml(kwLabel)}</td></tr>`;
+            }).join('');
             const totalSar = (csLastItems || []).reduce((acc, x) => acc + (parseFloat(x.amount_sar) || 0), 0);
             win.document.write(`<!DOCTYPE html><html><head><title>Report Pembayaran Cash Saudi</title><style>body{font-family:Arial,sans-serif;font-size:12px;padding:20px;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:6px 8px;}th{background:#1e293b;color:#fff;}</style></head><body><h3 style="margin:0;">REPORT PEMBAYARAN CASH SAUDI - NAMIROH HOTEL</h3><p style="margin:4px 0 10px;color:#475569;">Dicetak: ${new Date().toLocaleString('id-ID')}</p><table><thead><tr><th>No</th><th>Tgl Note</th><th>Tgl Dibayarkan</th><th>Syarikah</th><th>Total (SAR)</th><th>Yang Membayarkan</th><th>Penerima</th><th>Kwitansi</th></tr></thead><tbody>${rowsHtml}</tbody><tfoot><tr><td colspan="4" style="text-align:right;font-weight:bold;">TOTAL</td><td style="text-align:right;font-weight:bold;">${totalSar.toLocaleString('id-ID', { minimumFractionDigits: 2 })} SAR</td><td colspan="3"></td></tr></tfoot></table><script>window.onload=function(){window.print();}<\/script></body></html>`);
             win.document.close();
@@ -2790,6 +3334,8 @@
 
         // INIT LOAD ON DOM READY
         document.addEventListener('DOMContentLoaded', () => {
+            const repDate = document.getElementById('report-date');
+            if (repDate && !repDate.value) repDate.value = getWibDateStr(0);
             loadOverallStats();
             loadDepartureMonths(true);
             loadSuppliersAndTabs();
@@ -2798,5 +3344,6 @@
             generateReport();
         });
     </script>
+    <script src="/js/namiroh_hotel_v2.js?v=20261217b"></script>
 </body>
 </html>

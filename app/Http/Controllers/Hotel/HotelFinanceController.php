@@ -12,6 +12,7 @@ use App\Services\Hotel\HotelReportService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
 
@@ -105,13 +106,35 @@ class HotelFinanceController extends Controller
             $baseQuery->whereDate($dateCol, '<=', $request->date_to);
         }
 
+        $hasProofFilesCol = Schema::hasColumn('hotel_vendor_payments', 'proof_files');
+
         if ($request->filled('receipt_status')) {
             if ($request->receipt_status === 'WITH_RECEIPT') {
-                $baseQuery->whereNotNull('proof_file')->where('proof_file', '!=', '');
+                $baseQuery->where(function ($q) use ($hasProofFilesCol) {
+                    $q->where(function ($sq) {
+                        $sq->whereNotNull('proof_file')->where('proof_file', '!=', '');
+                    });
+                    if ($hasProofFilesCol) {
+                        $q->orWhere(function ($sq) {
+                            $sq->whereNotNull('proof_files')
+                               ->where('proof_files', '!=', '')
+                               ->where('proof_files', '!=', '[]')
+                               ->where('proof_files', '!=', 'null');
+                        });
+                    }
+                });
             } elseif ($request->receipt_status === 'WITHOUT_RECEIPT') {
                 $baseQuery->where(function ($q) {
                     $q->whereNull('proof_file')->orWhere('proof_file', '');
                 });
+                if ($hasProofFilesCol) {
+                    $baseQuery->where(function ($q) {
+                        $q->whereNull('proof_files')
+                          ->orWhere('proof_files', '')
+                          ->orWhere('proof_files', '[]')
+                          ->orWhere('proof_files', 'null');
+                    });
+                }
             }
         }
 
@@ -132,7 +155,19 @@ class HotelFinanceController extends Controller
         $summaryQuery = clone $baseQuery;
         $totalTransactions = (clone $summaryQuery)->count();
         $totalAmountSar = (float) ((clone $summaryQuery)->sum('amount_sar') ?: 0);
-        $withReceipt = (clone $summaryQuery)->whereNotNull('proof_file')->where('proof_file', '!=', '')->count();
+        $withReceipt = (clone $summaryQuery)->where(function ($q) use ($hasProofFilesCol) {
+            $q->where(function ($sq) {
+                $sq->whereNotNull('proof_file')->where('proof_file', '!=', '');
+            });
+            if ($hasProofFilesCol) {
+                $q->orWhere(function ($sq) {
+                    $sq->whereNotNull('proof_files')
+                       ->where('proof_files', '!=', '')
+                       ->where('proof_files', '!=', '[]')
+                       ->where('proof_files', '!=', 'null');
+                });
+            }
+        })->count();
         $withoutReceipt = max(0, $totalTransactions - $withReceipt);
 
         $perPage = min(200, max(1, (int) $request->get('per_page', 25)));
@@ -153,36 +188,106 @@ class HotelFinanceController extends Controller
     }
 
     /**
-     * Helper unggah berkas bukti kwitansi ke public/uploads/hotel_receipts
+     * Helper hapus 1 file kwitansi dari public/uploads/hotel_receipts
      */
-    protected function handleReceiptUpload(Request $request, ?string $existingFile = null): ?string
+    protected function deleteReceiptFileFromDisk(?string $path): void
     {
-        if (!$request->hasFile('proof_file')) {
-            return $existingFile;
+        $path = trim((string) $path);
+        if ($path !== '' && strpos($path, 'uploads/hotel_receipts/') === 0 && strpos($path, '..') === false) {
+            $full = public_path($path);
+            if (is_file($full)) {
+                @unlink($full);
+            }
         }
-        $file = $request->file('proof_file');
-        if (!$file || !$file->isValid()) {
-            return $existingFile;
-        }
+    }
 
+    /**
+     * Helper simpan 1 file kwitansi ke public/uploads/hotel_receipts
+     */
+    protected function storeUploadedReceiptFile($file): ?string
+    {
+        if (!$file || !$file->isValid()) {
+            return null;
+        }
         $uploadDir = public_path('uploads/hotel_receipts');
         if (!is_dir($uploadDir)) {
             @mkdir($uploadDir, 0755, true);
         }
-
         $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
         $safeExt = preg_replace('/[^a-z0-9]/', '', $ext) ?: 'jpg';
         $filename = 'kwitansi_' . date('Ymd_His') . '_' . substr(md5(uniqid((string) mt_rand(), true)), 0, 8) . '.' . $safeExt;
         $file->move($uploadDir, $filename);
+        return 'uploads/hotel_receipts/' . $filename;
+    }
 
-        if ($existingFile && strpos($existingFile, 'uploads/hotel_receipts/') === 0) {
-            $oldFull = public_path($existingFile);
-            if (is_file($oldFull)) {
-                @unlink($oldFull);
+    /**
+     * Helper unggah multi-kwitansi (Email #364): mendukung proof_files[] dan proof_file tunggal,
+     * penambahan file baru tanpa menimpa file lama, serta penghapusan selektif per-file.
+     */
+    protected function handleMultipleReceiptUploads(
+        Request $request,
+        array $existingPaths = [],
+        array $removePaths = [],
+        bool $clearAll = false
+    ): array {
+        $paths = array_values(array_unique(array_filter(array_map(function ($p) {
+            return trim((string) $p);
+        }, $existingPaths))));
+
+        if ($clearAll) {
+            foreach ($paths as $old) {
+                $this->deleteReceiptFileFromDisk($old);
+            }
+            $paths = [];
+        } elseif (!empty($removePaths)) {
+            $toRemove = array_values(array_unique(array_filter(array_map(function ($p) {
+                return ltrim(trim((string) $p), '/');
+            }, $removePaths))));
+            $kept = [];
+            foreach ($paths as $old) {
+                $normOld = ltrim($old, '/');
+                if (in_array($normOld, $toRemove, true)) {
+                    $this->deleteReceiptFileFromDisk($old);
+                } else {
+                    $kept[] = $old;
+                }
+            }
+            $paths = $kept;
+        }
+
+        $uploadedFiles = [];
+        if ($request->hasFile('proof_files')) {
+            $raw = $request->file('proof_files');
+            if (is_array($raw)) {
+                foreach ($raw as $f) {
+                    if ($f) $uploadedFiles[] = $f;
+                }
+            } elseif ($raw) {
+                $uploadedFiles[] = $raw;
+            }
+        }
+        if ($request->hasFile('proof_file')) {
+            $rawSingle = $request->file('proof_file');
+            if (is_array($rawSingle)) {
+                foreach ($rawSingle as $f) {
+                    if ($f) $uploadedFiles[] = $f;
+                }
+            } elseif ($rawSingle) {
+                $uploadedFiles[] = $rawSingle;
             }
         }
 
-        return 'uploads/hotel_receipts/' . $filename;
+        foreach ($uploadedFiles as $file) {
+            if (count($paths) >= 10) {
+                break;
+            }
+            $stored = $this->storeUploadedReceiptFile($file);
+            if ($stored !== null && !in_array($stored, $paths, true)) {
+                $paths[] = $stored;
+            }
+        }
+
+        return $paths;
     }
 
     /**
@@ -204,6 +309,8 @@ class HotelFinanceController extends Controller
             'received_by'       => 'nullable|string|max:150',
             'invoice_number'    => 'nullable|string|max:100',
             'proof_file'        => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
+            'proof_files'       => 'nullable|array|max:10',
+            'proof_files.*'     => 'file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
             'remarks'           => 'nullable|string',
         ]);
 
@@ -214,11 +321,15 @@ class HotelFinanceController extends Controller
         DB::beginTransaction();
         try {
             $data = $validator->validated();
-            unset($data['proof_file']);
+            unset($data['proof_file'], $data['proof_files']);
             $data['created_by'] = auth()->id() ?: 1;
 
-            if ($request->hasFile('proof_file')) {
-                $data['proof_file'] = $this->handleReceiptUpload($request);
+            $uploadedPaths = $this->handleMultipleReceiptUploads($request, [], [], false);
+            if (!empty($uploadedPaths)) {
+                $data['proof_file'] = $uploadedPaths[0];
+                if (Schema::hasColumn('hotel_vendor_payments', 'proof_files')) {
+                    $data['proof_files'] = $uploadedPaths;
+                }
             }
 
             $items = $request->get('items', []);
@@ -307,6 +418,8 @@ class HotelFinanceController extends Controller
             'received_by'       => 'nullable|string|max:150',
             'invoice_number'    => 'nullable|string|max:100',
             'proof_file'        => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
+            'proof_files'       => 'nullable|array|max:10',
+            'proof_files.*'     => 'file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
             'remarks'           => 'nullable|string',
         ]);
 
@@ -316,20 +429,30 @@ class HotelFinanceController extends Controller
 
         $oldMethod = $payment->payment_method;
         $updateData = $validator->validated();
-        unset($updateData['proof_file']);
+        unset($updateData['proof_file'], $updateData['proof_files']);
 
-        if ($request->boolean('remove_proof_file') && $payment->proof_file) {
-            if (strpos($payment->proof_file, 'uploads/hotel_receipts/') === 0) {
-                $oldFull = public_path($payment->proof_file);
-                if (is_file($oldFull)) {
-                    @unlink($oldFull);
-                }
-            }
-            $updateData['proof_file'] = null;
+        $removePaths = $request->input('remove_proof_paths', []);
+        if (is_string($removePaths)) {
+            $decodedRemove = json_decode($removePaths, true);
+            $removePaths = is_array($decodedRemove) ? $decodedRemove : [];
+        }
+        if (!is_array($removePaths)) {
+            $removePaths = [];
         }
 
-        if ($request->hasFile('proof_file')) {
-            $updateData['proof_file'] = $this->handleReceiptUpload($request, $payment->proof_file);
+        $clearAll = $request->boolean('remove_proof_file');
+        $hasReceiptMutation = $clearAll
+            || !empty($removePaths)
+            || $request->hasFile('proof_file')
+            || $request->hasFile('proof_files');
+
+        if ($hasReceiptMutation) {
+            $existingPaths = $payment->getNormalizedProofPaths();
+            $finalPaths = $this->handleMultipleReceiptUploads($request, $existingPaths, $removePaths, $clearAll);
+            $updateData['proof_file'] = $finalPaths[0] ?? null;
+            if (Schema::hasColumn('hotel_vendor_payments', 'proof_files')) {
+                $updateData['proof_files'] = !empty($finalPaths) ? $finalPaths : null;
+            }
         }
 
         $payment->update($updateData);
@@ -403,9 +526,15 @@ class HotelFinanceController extends Controller
                 $alloc->save();
             }
 
+            $receiptPathsToDelete = $payment->getNormalizedProofPaths();
             $payment->delete();
 
             DB::commit();
+
+            foreach ($receiptPathsToDelete as $rp) {
+                $this->deleteReceiptFileFromDisk($rp);
+            }
+
             return $this->success(null, 'Pembayaran vendor berhasil dihapus.');
         } catch (\Exception $e) {
             DB::rollBack();
@@ -447,17 +576,24 @@ class HotelFinanceController extends Controller
     }
 
     /**
-     * Audit Trail: Riwayat semua aktivitas perubahan data (Email #304)
+     * Audit Trail: Riwayat semua aktivitas perubahan data modul Hotel (Email #304)
      */
     public function auditLogs(Request $request)
     {
         $query = LogHistory::with('creator')
+            ->whereNull('salles_inv_id')
+            ->whereNull('bills_id')
             ->where(function ($q) {
-                $q->where('action', 'like', '%HOTEL%')
-                  ->orWhere('action', 'like', '%PAYMENT%')
-                  ->orWhere('action', 'like', '%ALOKASI%')
-                  ->orWhere('action', 'like', '%KAS%')
-                  ->orWhere('action', 'like', '%ROMBONGAN%');
+                $q->where('action', 'like', '%ALOKASI HOTEL%')
+                  ->orWhere('action', 'like', '%PEMBAYARAN KAS HOTEL%')
+                  ->orWhere('action', 'like', '%DELETE PAYMENT%')
+                  ->orWhere('action', 'like', '%HAPUS GRUP%')
+                  ->orWhere('action', 'like', '%HAPUS SEMUA GRUP%')
+                  ->orWhere('action', 'like', '%UPDATE GRUP%')
+                  ->orWhere('action', 'like', '%TAMBAH GRUP%')
+                  ->orWhere('action', 'like', '%ROMBONGAN%')
+                  ->orWhere('action', 'like', '%CASH SAUDI%')
+                  ->orWhere('action', 'like', '%HOTEL_%');
             });
 
         if ($request->filled('search')) {

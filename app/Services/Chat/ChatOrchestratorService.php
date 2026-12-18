@@ -12,15 +12,18 @@ class ChatOrchestratorService
 {
     protected $b2bPricing;
     protected $hotelQuery;
+    protected $hotelSales;
     protected $ticketQuery;
 
     public function __construct(
         B2bPricingService $b2bPricing,
         HotelChatQueryService $hotelQuery,
+        HotelSalesChatService $hotelSales,
         TicketOnlyChatQueryService $ticketQuery
     ) {
         $this->b2bPricing  = $b2bPricing;
         $this->hotelQuery  = $hotelQuery;
+        $this->hotelSales  = $hotelSales;
         $this->ticketQuery = $ticketQuery;
     }
 
@@ -351,6 +354,10 @@ class ChatOrchestratorService
 
     protected function handleHotelMessage(WebChatSession $session, $text, $isInternal)
     {
+        $salesReply = $this->hotelSales->handleMessage($session, $text, $isInternal);
+        if ($salesReply !== null) {
+            return $salesReply;
+        }
         $lower = mb_strtolower($text);
 
         if (preg_match('/^(halo|hai|hi|assalam|help|menu|mulai|start|\?)$/i', $lower)) {

@@ -163,7 +163,14 @@ class VisaBotAdminController extends Controller
         }
 
         $cfg = $this->pricing->getConfigs();
-        $adminName = trim((string) $request->input('admin_name', isset($cfg['cs_pic_name']) ? $cfg['cs_pic_name'] : 'Admin Visa'));
+        $authUser = $request->user();
+        $defaultAdmin = ($authUser && !empty($authUser->name))
+            ? $authUser->name
+            : (isset($cfg['cs_pic_name']) ? $cfg['cs_pic_name'] : 'Admin Visa');
+        $adminName = trim((string) $request->input('admin_name', $defaultAdmin));
+        if ($adminName === '') {
+            $adminName = $defaultAdmin;
+        }
         $pauseMinutes = (int) round((float) (isset($cfg['human_takeover_minutes']) ? $cfg['human_takeover_minutes'] : 60));
 
         $inquiry = $this->orchestrator->ensureInquiry($session, $session->access_mode === 'whatsapp' ? 'whatsapp' : 'web');

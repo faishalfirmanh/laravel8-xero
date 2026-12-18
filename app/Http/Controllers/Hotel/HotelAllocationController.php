@@ -28,14 +28,48 @@ class HotelAllocationController extends Controller
         }
 
         if ($request->filled('source_category')) {
-            $src = strtoupper($request->source_category);
+            $src = strtoupper(trim((string) $request->source_category));
+            if ($src === 'AGENT') $src = 'AGEN';
             $query->whereHas('group', function ($gq) use ($src) {
-                if ($src === 'KANTOR') {
-                    $gq->where('source_category', 'KANTOR')->orWhereNotNull('office_brand');
+                if ($src === 'BELI_HOTEL') {
+                    $gq->where('source_category', 'BELI_HOTEL');
+                } elseif ($src === 'KANTOR') {
+                    $gq->where('source_category', '!=', 'BELI_HOTEL')
+                       ->where(function ($kq) {
+                           $kq->where('source_category', 'KANTOR')->orWhereNotNull('office_brand');
+                       });
+                } elseif ($src === 'AGEN') {
+                    $gq->where('source_category', 'AGEN')->whereNull('office_brand');
                 } else {
                     $gq->where('source_category', $src);
                 }
             });
+        } elseif ($request->boolean('operational_only') && !$request->boolean('include_beli_hotel')) {
+            $query->whereHas('group', function ($gq) {
+                $gq->where('source_category', '!=', 'BELI_HOTEL');
+            });
+        }
+
+        // Filter Penanda Otomatis Check-In & Check-Out Hari Ini / Besok (Email #359)
+        $scheduleAlert = strtolower(trim((string) $request->get('schedule_alert', '')));
+        if ($scheduleAlert !== '') {
+            $todayWib = now('Asia/Jakarta')->format('Y-m-d');
+            $tomorrowWib = now('Asia/Jakarta')->addDay()->format('Y-m-d');
+            $query->where('reservation_hotel_status', '!=', 'CANCELLED');
+            if ($scheduleAlert === 'checkin_today') {
+                $query->whereDate('check_in', $todayWib);
+            } elseif ($scheduleAlert === 'checkin_tomorrow') {
+                $query->whereDate('check_in', $tomorrowWib);
+            } elseif ($scheduleAlert === 'checkout_today') {
+                $query->whereDate('check_out', $todayWib);
+            } elseif ($scheduleAlert === 'checkout_tomorrow') {
+                $query->whereDate('check_out', $tomorrowWib);
+            } elseif ($scheduleAlert === 'any_alert') {
+                $query->where(function ($aq) use ($todayWib, $tomorrowWib) {
+                    $aq->whereIn(DB::raw('DATE(check_in)'), [$todayWib, $tomorrowWib])
+                       ->orWhereIn(DB::raw('DATE(check_out)'), [$todayWib, $tomorrowWib]);
+                });
+            }
         }
 
         // 1. Live Keyword Search across Hotel, Voucher, Guide, and Group Name
@@ -52,7 +86,7 @@ class HotelAllocationController extends Controller
             });
         }
 
-        if ($request->filled('departure_month') && preg_match('/^\d{4}-\d{2}$/', $request->departure_month)) {
+        if ($scheduleAlert === '' && $request->filled('departure_month') && preg_match('/^\d{4}-\d{2}$/', $request->departure_month)) {
             $startMonth = $request->departure_month . '-01';
             $endMonth = date('Y-m-t', strtotime($startMonth));
             $query->whereHas('group', function ($gq) use ($startMonth, $endMonth) {

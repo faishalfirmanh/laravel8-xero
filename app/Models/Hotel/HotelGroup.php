@@ -59,11 +59,28 @@ class HotelGroup extends Model
 
     public static function detectSourceCategory(?string $groupName, ?string $explicit = null): string
     {
+        if (!empty($explicit)) {
+            $expUpper = strtoupper(trim($explicit));
+            if ($expUpper === 'BELI_HOTEL' || $expUpper === 'BELI HOTEL') {
+                return 'BELI_HOTEL';
+            }
+        }
         if (self::detectOfficeBrand($groupName) !== null) return 'KANTOR';
-        if (!empty($explicit) && in_array(strtoupper(trim($explicit)), ['KANTOR', 'AGEN'], true)) {
-            return strtoupper(trim($explicit));
+        if (!empty($explicit)) {
+            $expUpper = strtoupper(trim($explicit));
+            if ($expUpper === 'AGENT') $expUpper = 'AGEN';
+            if (in_array($expUpper, ['KANTOR', 'AGEN'], true)) {
+                return $expUpper;
+            }
         }
         return 'AGEN';
+    }
+
+    public static function isBeliHotelHeaderRow(?string $colA, ?string $colB): bool
+    {
+        $a = strtoupper(trim((string) $colA));
+        $b = strtoupper(trim((string) $colB));
+        return (bool) (preg_match('/^BELI\s+HOTEL$/i', $a) || preg_match('/^BELI\s+HOTEL$/i', $b));
     }
 
     public static function isLikelySyarikahName(?string $name): bool
@@ -102,6 +119,9 @@ class HotelGroup extends Model
 
     public function getBrandMetaAttribute(): ?array
     {
+        if (strtoupper((string) $this->source_category) === 'BELI_HOTEL') {
+            return null;
+        }
         $brand = $this->office_brand ?: self::detectOfficeBrand($this->group_name);
         return ($brand && isset(self::OFFICE_BRANDS[$brand])) ? self::OFFICE_BRANDS[$brand] : null;
     }

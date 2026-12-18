@@ -24,9 +24,24 @@ class HotelReportController extends Controller
      */
     public function dailyWhatsApp(Request $request)
     {
-        $date = $request->get('date', date('Y-m-d'));
+        $date = $request->get('date', now('Asia/Jakarta')->format('Y-m-d'));
         $city = $request->get('city'); // MADINAH or MAKKAH
-        $source = $request->get('source'); // KANTOR or AGEN
+        $source = $request->get('source', 'KANTOR'); // KANTOR, AGENT/AGEN, or BELI_HOTEL
+
+        if ($request->boolean('split_city') && empty($city)) {
+            $split = $this->reportService->generateSplitDailyWhatsAppReport($date, (string) $source);
+            return $this->success([
+                'date'       => $date,
+                'city'       => null,
+                'source'     => strtoupper((string) $source),
+                'split_city' => true,
+                'madinah'    => $split['madinah'],
+                'makkah'     => $split['makkah'],
+                'report'     => $split['madinah']['report'] . "\n\n" . $split['makkah']['report'],
+                'total_groups'      => ($split['madinah']['total_groups'] ?? 0) + ($split['makkah']['total_groups'] ?? 0),
+                'total_allocations' => ($split['madinah']['total_allocations'] ?? 0) + ($split['makkah']['total_allocations'] ?? 0),
+            ], 'Laporan WhatsApp harian terpisah (Madinah & Makkah) berhasil dihasilkan');
+        }
 
         $res = $this->reportService->generateDailyWhatsAppReportWithMeta($date, $city, $source);
 
@@ -34,6 +49,7 @@ class HotelReportController extends Controller
             'date'              => $date,
             'city'              => $city,
             'source'            => $source,
+            'header'            => $res['header'] ?? null,
             'report'            => $res['report'],
             'groups_meta'       => $res['groups_meta'],
             'total_groups'      => $res['total_groups'],

@@ -33,23 +33,23 @@
                     <button type="submit" class="btn btn-success btn-sm w-100 fw-bold mt-3"><i class="fa-solid fa-paper-plane me-1"></i>Hitung & Kirim ke Chat</button>
                 </form>
                 @elseif($channel === 'hotel')
-                <div class="mb-2">
-                    <label class="form-label small fw-bold mb-1">Cari Alokasi Grup / Hotel</label>
-                    <div class="input-group input-group-sm">
-                        <input type="text" id="hotelQuickSearch" class="form-control" placeholder="Nama grup / brand / hotel">
-                        <button type="button" class="btn btn-success" id="btnHotelSearchGroup">Cek Grup</button>
-                    </div>
-                </div>
-                <hr class="my-2">
                 <div class="row g-2">
-                    <div class="col-12"><label class="form-label small fw-bold mb-1">Estimasi Hotel Only (Nama Hotel)</label><input type="text" id="hotelEstName" class="form-control form-control-sm" placeholder="Contoh: Amjad / Matheer Jiwar"></div>
-                    <div class="col-4"><label class="form-label small fw-bold mb-1">Kamar</label><input type="number" id="hotelEstRooms" class="form-control form-control-sm" value="10" min="1"></div>
-                    <div class="col-4"><label class="form-label small fw-bold mb-1">Malam</label><input type="number" id="hotelEstNights" class="form-control form-control-sm" value="4" min="1"></div>
-                    <div class="col-4"><label class="form-label small fw-bold mb-1">Tipe</label><select id="hotelEstType" class="form-select form-select-sm"><option value="QUAD" selected>QUAD</option><option value="TRIPLE">TRIPLE</option><option value="DOUBLE">DOUBLE</option><option value="QUINT">QUINT</option></select></div>
+                    <div class="col-12"><label class="form-label small fw-bold mb-1">Nama Hotel / Kota</label><input type="text" id="hotelEstName" class="form-control form-control-sm" placeholder="Contoh: Al Amin Ajyad / Matheer Jiwar / Tara Zahaby"></div>
+                    <div class="col-6"><label class="form-label small fw-bold mb-1">Check-in (Opsional)</label><input type="text" id="hotelEstIn" class="form-control form-control-sm" placeholder="Mis. 10 Jan"></div>
+                    <div class="col-6"><label class="form-label small fw-bold mb-1">Check-out (Opsional)</label><input type="text" id="hotelEstOut" class="form-control form-control-sm" placeholder="Mis. 20 Jan"></div>
+                    <div class="col-3"><label class="form-label small fw-bold mb-1">Kamar</label><input type="number" id="hotelEstRooms" class="form-control form-control-sm" value="2" min="1"></div>
+                    <div class="col-3"><label class="form-label small fw-bold mb-1">Malam</label><input type="number" id="hotelEstNights" class="form-control form-control-sm" value="4" min="1"></div>
+                    <div class="col-3"><label class="form-label small fw-bold mb-1">Tipe</label><select id="hotelEstType" class="form-select form-select-sm"><option value="QUAD" selected>QUAD</option><option value="DOUBLE">DOUBLE</option><option value="TRIPLE">TRIPLE</option><option value="QUINT">QUINT</option></select></div>
+                    <div class="col-3"><label class="form-label small fw-bold mb-1">Meal</label><select id="hotelEstMeal" class="form-select form-select-sm"><option value="FB" selected>FB</option><option value="RO">RO</option></select></div>
                 </div>
                 <div class="d-flex gap-2 mt-3">
-                    <button type="button" class="btn btn-success btn-sm flex-fill fw-bold" id="btnHotelEstimate">Hitung Estimasi</button>
-                    <button type="button" class="btn btn-outline-success btn-sm" id="btnHotelDailyWa">Check-In Hari Ini</button>
+                    <button type="button" class="btn btn-success btn-sm flex-fill fw-bold" id="btnHotelEstimate">🏨 Cek Harga & Pesan</button>
+                    <button type="button" class="btn btn-outline-success btn-sm" id="btnHotelUpgrade">🛏️ Hitung Upgrade Double</button>
+                </div>
+                <hr class="my-2">
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btnHotelRamadhan">🌙 Tarif Ramadhan</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill" id="btnHotelAddons">✨ Layanan Tambahan</button>
                 </div>
                 @else
                 <div class="row g-2">
