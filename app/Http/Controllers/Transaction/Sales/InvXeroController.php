@@ -1698,14 +1698,27 @@ class InvXeroController extends Controller
             $imagePath = public_path('uploads/images/invoices');
             $pdfPath = public_path('uploads/pdf/invoices');
 
-            if (!file_exists($imagePath))
+            if (!file_exists($imagePath)) {
                 mkdir($imagePath, 0755, true);
-            if (!file_exists($pdfPath))
+            }
+            if (!file_exists($pdfPath)) {
                 mkdir($pdfPath, 0755, true);
+            }
 
             $invNumber = $this->repo->whereData(['id' => $invoiceId])->first();
             if (!$invNumber) {
                 return response()->json(['error' => 'Invoice tidak ditemukan.'], 404);
+            }
+
+            // Nomor invoice berisi "/" (mis. INV/H/20261214/0002) → tidak boleh
+            // dipakai mentah-mentah sebagai nama file, karena dianggap sub-folder.
+            // Semua karakter selain huruf/angka/minus diganti "-".
+            $safeInvNumber = trim(
+                preg_replace('/[^A-Za-z0-9\-]+/', '-', (string) $invNumber->invoice_number),
+                '-'
+            );
+            if ($safeInvNumber === '') {
+                $safeInvNumber = 'INV';
             }
 
             $uploadedFilesData = [];
@@ -1741,7 +1754,7 @@ class InvXeroController extends Controller
 
                 // ── 4A. PDF → simpan ke folder pdf ──
                 if ($isPdf) {
-                    $filename = $invNumber->invoice_number . '_' . $fileHash . '_' . $invoiceId . '.pdf';
+                    $filename = $safeInvNumber . '_' . $fileHash . '_' . $invoiceId . '.pdf';
                     $file->move($pdfPath, $filename);
                     $finalSizeKb = round(filesize($pdfPath . '/' . $filename) / 1024, 2);
 
@@ -1779,7 +1792,7 @@ class InvXeroController extends Controller
                     $encodedData = $img->encode('webp', 40);
                 }
 
-                $filename = $invNumber->invoice_number . '_' . $fileHash . '_' . $invoiceId . '.webp';
+                $filename = $safeInvNumber . '_' . $fileHash . '_' . $invoiceId . '.webp';
                 file_put_contents($imagePath . '/' . $filename, $encodedData);
 
                 $finalSizeKb = round(filesize($imagePath . '/' . $filename) / 1024, 2);
@@ -1791,6 +1804,7 @@ class InvXeroController extends Controller
                     'type' => 'image',
                 ];
             }
+
             if (count($uploadedFilesData) > 0) {
                 $jmlPdf = collect($uploadedFilesData)->where('type', 'pdf')->count();
                 $jmlImage = collect($uploadedFilesData)->where('type', 'image')->count();
