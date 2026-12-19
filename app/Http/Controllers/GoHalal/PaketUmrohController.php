@@ -62,28 +62,28 @@ class PaketUmrohController extends Controller
         'rihlah' => 4610,
         'taj' => 4620,   // cocok untuk "tajali" maupun "tajalli"
         'antrav' => 4630,
-         'el quba' => 6033
+        'el quba' => 6033
     ];
     public function view()
     {
         return view('admin.master.paket_umroh');
     }
-    
-    
+
+
     /** Uppercase hanya field teks. URL file harus tetap persis seperti nama file di disk. */
-private function upperText(array $data): array
-{
-    $skip = ['imgpaketumroh', 'itinerary'];
+    private function upperText(array $data): array
+    {
+        $skip = ['imgpaketumroh', 'itinerary'];
 
-    foreach ($data as $key => $value) {
-        if (in_array($key, $skip, true) || !is_string($value)) {
-            continue; // URL file, angka, boolean, null dibiarkan
+        foreach ($data as $key => $value) {
+            if (in_array($key, $skip, true) || !is_string($value)) {
+                continue; // URL file, angka, boolean, null dibiarkan
+            }
+            $data[$key] = mb_strtoupper($value);
         }
-        $data[$key] = mb_strtoupper($value);
-    }
 
-    return $data;
-}
+        return $data;
+    }
 
 
     private function hitungKedatangan($tglBerangkat, $jumlahHari): string
@@ -92,23 +92,23 @@ private function upperText(array $data): array
             ->addDays((int) $jumlahHari)
             ->toDateString(); // Y-m-d
     }
-    
-    private function uppercaseTextFields(array $data): array
-{
-    // sesuaikan dengan nama kolom gambar/file di payload() Anda
-    $skip = ['gambar', 'image', 'foto', 'brosur', 'thumbnail', 'file', 'url', 'path'];
 
-    foreach ($data as $key => $value) {
-        if (!is_string($value)) {
-            continue; // angka, null, array, boolean dibiarkan
+    private function uppercaseTextFields(array $data): array
+    {
+        // sesuaikan dengan nama kolom gambar/file di payload() Anda
+        $skip = ['gambar', 'image', 'foto', 'brosur', 'thumbnail', 'file', 'url', 'path'];
+
+        foreach ($data as $key => $value) {
+            if (!is_string($value)) {
+                continue; // angka, null, array, boolean dibiarkan
+            }
+            $isFileKey = collect($skip)->contains(fn($s) => str_contains(strtolower($key), $s));
+            if (!$isFileKey) {
+                $data[$key] = strtoupper($value);
+            }
         }
-        $isFileKey = collect($skip)->contains(fn ($s) => str_contains(strtolower($key), $s));
-        if (!$isFileKey) {
-            $data[$key] = strtoupper($value);
-        }
+        return $data;
     }
-    return $data;
-}
 
     private function cariCoaByTravel($travelId): Coa
     {
@@ -279,13 +279,24 @@ private function upperText(array $data): array
     // GET /api/paket-umroh?tipe=&travel=&keyword=&per_page=
     public function index(Request $request)
     {
-        $query = PaketUmroh::with(['travel:id,name', 'hotels'])
-            ->when($request->filled('tipe'), fn($q) => $q->where('tipe', $request->tipe))
-            ->when($request->filled('travel'), fn($q) => $q->where('travel_id', $request->travel))
-            ->when($request->filled('keyword'), fn($q) => $q->where('nama_paket', 'like', '%' . $request->keyword . '%'))
-            ->orderByDesc('tgl_berangkat');
+        $validator = Validator::make($request->all(), [
+            'page' => 'nullable|integer|min:1',
+            'per_page' => ['nullable', 'regex:/^(all|\d+)$/'],
+            'tipe' => 'nullable|string',
+            'travel' => 'nullable',
+            'keyword' => 'nullable|string',
+            'sort_dir' => 'nullable|in:asc,desc',
+        ]);
 
-        return $this->autoResponse($query->paginate((int) $request->input('per_page', 10)));
+        if ($validator->fails()) {
+            return $this->error($validator->errors(), 404);
+        }
+
+        $data = $this->repo->getPaginateFiltered(
+            $request->only(['tipe', 'travel', 'keyword', 'per_page', 'sort_dir'])
+        );
+
+        return $this->autoResponse($data);
     }
 
     // GET /api/paket-umroh/{id}

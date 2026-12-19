@@ -19,6 +19,25 @@ class PaketUmrohRepo extends BaseRepository
         $this->model = $model;
     }
 
+    public function getPaginateFiltered(array $f)
+    {
+        $sortDir = strtolower($f['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc'; // whitelist
+
+        $query = $this->model
+            ->with(['travel:id,name', 'hotels'])
+            ->when(!empty($f['tipe']), fn($q) => $q->where('tipe', $f['tipe']))
+            ->when(!empty($f['travel']), fn($q) => $q->where('travel_id', $f['travel']))
+            ->when(!empty($f['keyword']), fn($q) => $q->where('nama_paket', 'like', '%' . $f['keyword'] . '%'))
+            ->orderBy('tgl_berangkat', $sortDir)
+            ->orderBy('id', $sortDir); // penentu urutan kalau tanggal berangkat sama
+
+        $perPage = $f['per_page'] ?? 10;
+        $perPage = $perPage === 'all'
+            ? max((clone $query)->count(), 1)   // tetap paginate() supaya struktur response sama
+            : max((int) $perPage, 1);
+
+        return $query->paginate($perPage);
+    }
 
     public function getPublicPaginate(array $filter, int $limit, int $page)
     {

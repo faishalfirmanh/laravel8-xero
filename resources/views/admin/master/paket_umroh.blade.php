@@ -180,6 +180,17 @@
             <select id="filterTipe" class="form-control form-control-sm mr-2" style="width:160px;">
                 <option value="">Semua Tipe</option>
             </select>
+            <select id="filterSort" class="form-control form-control-sm mr-2" style="width:210px;">
+                <option value="">Urutan Default</option>
+                <option value="desc">Tgl Berangkat: Terbaru (DESC)</option>
+                <option value="asc">Tgl Berangkat: Terlama (ASC)</option>
+            </select>
+            <select id="filterPerPage" class="form-control form-control-sm mr-2" style="width:130px;">
+                <option value="10">10 data</option>
+                <option value="25">25 data</option>
+                <option value="50">50 data</option>
+                <option value="all">Semua data</option>
+            </select>
             <input type="text" id="filterKeyword" class="form-control form-control-sm mr-2" placeholder="Cari nama paket" style="width:320px;">
             <button type="button" class="btn btn-sm btn-outline-secondary mr-2" id="btnFilter">Cari</button>
             <button type="button" class="btn btn-sm btn-outline-success mr-2" id="btnDownloadImg">
@@ -205,6 +216,7 @@
                     <th>Maskapai</th>
                     <th>Rute</th>
                     <th>Hotel</th>
+                    <th>Tgl Berangkat</th>
                     <th class="text-center">Hari</th>
                     <th class="text-center">Quota</th>
                     <th class="text-center">Terisi</th>
@@ -942,7 +954,11 @@ async function loadOptions() {
 // ── List ──
 async function loadPaket(page = 1) {
     try {
-        const params = { page: page, per_page: 10 };
+        const params = {
+            page    : page,
+            per_page: $('#filterPerPage').val() || 10,   // '10' | '25' | '50' | 'all'
+            sort_dir: $('#filterSort').val() || 'desc',  // 'desc' | 'asc'
+        };
 
         const tipe = $('#filterTipe').val();
         if (tipe) params.tipe = tipe;
@@ -951,18 +967,24 @@ async function loadPaket(page = 1) {
         if (keyword) params.keyword = keyword;
 
         const res = await ajaxRequest(paketRoutes.list, 'GET', params, token());
-        const pg = res.data.data;
+        const pg  = res.data.data;
 
-        renderRows(pg.data || []);
+        const offset = ((pg.current_page || 1) - 1) * (pg.per_page || 0);
+        renderRows(pg.data || [], offset);
         renderPager(pg);
     } catch (err) {
         cathError(err);
     }
 }
 
+// otomatis muat ulang saat sort / jumlah data diganti
+$('#filterSort, #filterPerPage').on('change', function () {
+    loadPaket(1);
+});
+
 function renderRows(rows) {
     if (rows.length === 0) {
-        $('#paketBody').html('<tr><td colspan="13" class="text-center text-muted">Belum ada data</td></tr>');
+        $('#paketBody').html('<tr><td colspan="14" class="text-center text-muted">Belum ada data</td></tr>');
         return;
     }
 
@@ -979,6 +1001,7 @@ function renderRows(rows) {
                 <td>${esc(p.maskapai)}</td>
                 <td>${esc(p.keberangkatan)}-${esc(p.landing)}</td>
                 <td style="font-size:13px;">${formatHotels(p.hotels)}</td>
+                <td class="text-center text-nowrap">${formatTgl(p.tgl_berangkat)}</td>
                 <td class="text-center">${esc(p.jumlah_hari)}</td>
                 <td class="text-center font-weight-bold">${esc(p.max_slot)}</td>
                 <td class="text-center font-weight-bold">${esc(p.filled_slot)}</td>

@@ -349,12 +349,23 @@
 
     // ── Panggil API — guard agar hanya 1x ───────────────────────
     var _cekTagihanDone = false;
+    var CEK_TAGIHAN_KEY = 'cek_tagihan_last_run';
+    var CEK_TAGIHAN_INTERVAL = 3 * 60 * 60 * 1000; // 3 jam (ms)
+
     function cekTagihan() {
         if (_cekTagihanDone) return;
         _cekTagihanDone = true;
 
         const token = localStorage.getItem('token');
         if (!token) return;
+
+        // Batasi: maksimal 1x per 3 jam
+        const now  = Date.now();
+        const last = parseInt(localStorage.getItem(CEK_TAGIHAN_KEY), 10) || 0;
+        if (last && now >= last && (now - last) < CEK_TAGIHAN_INTERVAL) return;
+
+        // Kunci langsung supaya halaman/tab lain yang terbuka bersamaan tidak ikut memanggil
+        localStorage.setItem(CEK_TAGIHAN_KEY, String(now));
 
         ajaxRequest(
             `{{ route('cek_tagihan') }}`,
@@ -363,7 +374,10 @@
             token
         )
         .then(function (res) {
-            if (res.status !== 200 || !res.data) return;
+            if (res.status !== 200 || !res.data) {
+                localStorage.removeItem(CEK_TAGIHAN_KEY); // gagal -> boleh dicoba lagi di load berikutnya
+                return;
+            }
 
             const d         = res.data.data || res.data;
             const countNow  = d.count_now  || 0;
@@ -377,6 +391,7 @@
             }
         })
         .catch(function (err) {
+            localStorage.removeItem(CEK_TAGIHAN_KEY); // error jaringan/server -> jangan kunci 3 jam
             console.warn('[cekTagihan] gagal:', err);
         });
     }

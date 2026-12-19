@@ -37,6 +37,8 @@
     return isNaN(d.getTime()) ? null : { date: d, hasTime: true };
   }
 
+  // "2026-12-25" atau "2026-12-25T00:00:00Z" => "25-12-2026" (tanpa new Date, supaya tidak geser timezone)
+
   function formatIdDate(date, withTime) {
     const base = `${DAYS[date.getDay()]}, ${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
     if (!withTime) return base;
@@ -174,6 +176,11 @@ function cathError(err) {
   });
 }
 
+function formatTgl(v) {
+  if (!v) return '-';
+  const [y, m, d] = String(v).substring(0, 10).split('-');
+  return (y && m && d) ? `${d}-${m}-${y}` : '-';
+}
 
 function initGlobalDataTable(selector, url, columns, extraParams = {}) {
   return $(selector).DataTable({
