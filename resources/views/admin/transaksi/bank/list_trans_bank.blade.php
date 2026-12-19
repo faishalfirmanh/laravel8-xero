@@ -1533,7 +1533,9 @@ $('#btnResetFilterDate').on('click', function () {
             reference: params.get('reference'),
             account_id: $('select[name="account_id[]"]').map(function(){ return $(this).val(); }).get(),
             item_code: $('select[name="item_code[]"]').map(function(){ return $(this).val(); }).get(),
-            desc: $('input[name="description[]"]').map(function(){ return $(this).val(); }).get(),
+            desc: $('textarea[name="description[]"]').map(function(){
+                return $(this).val().trim();
+            }).get(),
             qty: $('input[name="qty[]"]').map(function(){ return $(this).val(); }).get(),
             unit_price: $('input[name="unit_price[]"]').map(function(){ return $(this).val(); }).get(),
             // tax_rate: $('input[name="tax_rate[]"]').map(function(){ return $(this).val(); }).get(),
@@ -1588,7 +1590,14 @@ $('#btnResetFilterDate').on('click', function () {
                             style="width:100%;" required>
                     </select>
                 </td>
-                <td><input type="text" class="form-control desc-input" required name="description[]" value="${desc}" placeholder="Deskripsi item"></td>
+                <td>
+                    <textarea
+                        class="form-control desc-input"
+                        required
+                        name="description[]"
+                        placeholder="Deskripsi item"
+                        rows="2">${desc}</textarea>
+                </td>
                 <td><input type="number" class="form-control" required name="qty[]" min="1" value="${qty}"></td>
                 <td><input type="number" class="form-control price-input" required name="unit_price[]" min="1" step="0.01" value="${price}"></td>
                 <td>
