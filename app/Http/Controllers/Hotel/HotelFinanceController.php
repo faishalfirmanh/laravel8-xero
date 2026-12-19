@@ -38,14 +38,150 @@ class HotelFinanceController extends Controller
     }
 
     /**
-     * Get list of all suppliers for dropdown / tabs
+     * Get list of all active suppliers for dropdown / tabs
      */
     public function suppliersList(Request $request)
     {
-        $suppliers = HotelSupplier::select('id', 'supplier_code', 'name')
+        $suppliers = HotelSupplier::select('id', 'supplier_code', 'name', 'contact_person', 'phone', 'bank_account_sar', 'notes', 'is_active')
+            ->where('is_active', true)
             ->orderBy('name', 'asc')
             ->get();
         return $this->success($suppliers, 'Daftar vendor muassasah berhasil diambil');
+    }
+
+    /**
+     * Tambah Syarikah / Vendor Baru secara manual (Email #367)
+     */
+    public function storeSupplier(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'name'             => 'required|string|min:2|max:150',
+            'contact_person'   => 'nullable|string|max:100',
+            'phone'            => 'nullable|string|max:50',
+            'bank_account_sar' => 'nullable|string|max:100',
+            'notes'            => 'nullable|string|max:500',
+        ], [
+            'name.required' => 'Nama syarikah / vendor wajib diisi.',
+            'name.min'      => 'Nama syarikah minimal 2 karakter.',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validasi gagal: ' . $validator->errors()->first(), 422, $validator->errors());
+        }
+
+        $cleanName = strtoupper(preg_replace('/\s+/', ' ', trim((string) $request->input('name'))));
+        $existing = HotelSupplier::whereRaw('UPPER(TRIM(name)) = ?', [$cleanName])->first();
+
+        if ($existing) {
+            if ($existing->is_active) {
+                return $this->error("Syarikah \"{$existing->name}\" sudah terdaftar di sistem.", 422, [
+                    'existing_supplier' => $existing,
+                ]);
+            }
+            $existing->update([
+                'is_active'        => true,
+                'contact_person'   => $request->filled('contact_person') ? trim((string) $request->contact_person) : $existing->contact_person,
+                'phone'            => $request->filled('phone') ? trim((string) $request->phone) : $existing->phone,
+                'bank_account_sar' => $request->filled('bank_account_sar') ? trim((string) $request->bank_account_sar) : $existing->bank_account_sar,
+                'notes'            => $request->filled('notes') ? trim((string) $request->notes) : $existing->notes,
+            ]);
+            try {
+                LogHistory::create([
+                    'created_by' => auth()->id() ?: 1,
+                    'user_id'    => auth()->id() ?: 1,
+                    'ip_address' => $request->ip() ?: '127.0.0.1',
+                    'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                    'action'     => "AKTIFKAN KEMBALI SYARIKAH #{$existing->id} ({$existing->name})",
+                ]);
+            } catch (\Throwable $t) {}
+            return $this->success($existing, "Syarikah \"{$existing->name}\" berhasil diaktifkan kembali.", 200);
+        }
+
+        $baseCode = trim(preg_replace('/[^A-Z0-9]+/', '_', $cleanName), '_');
+        if ($baseCode === '') $baseCode = 'SYARIKAH';
+        $baseCode = substr($baseCode, 0, 42);
+        $code = $baseCode;
+        $suffix = 2;
+        while (HotelSupplier::where('supplier_code', $code)->exists()) {
+            $code = substr($baseCode, 0, 42) . '_' . $suffix;
+            $suffix++;
+        }
+
+        $supplier = HotelSupplier::create([
+            'supplier_code'    => $code,
+            'name'             => $cleanName,
+            'contact_person'   => $request->filled('contact_person') ? trim((string) $request->contact_person) : null,
+            'phone'            => $request->filled('phone') ? trim((string) $request->phone) : null,
+            'bank_account_sar' => $request->filled('bank_account_sar') ? trim((string) $request->bank_account_sar) : null,
+            'notes'            => $request->filled('notes') ? trim((string) $request->notes) : null,
+            'is_active'        => true,
+        ]);
+
+        try {
+            LogHistory::create([
+                'created_by' => auth()->id() ?: 1,
+                'user_id'    => auth()->id() ?: 1,
+                'ip_address' => $request->ip() ?: '127.0.0.1',
+                'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                'action'     => "TAMBAH SYARIKAH BARU #{$supplier->id} ({$supplier->name})",
+            ]);
+        } catch (\Throwable $t) {}
+
+        return $this->success($supplier, "Syarikah \"{$supplier->name}\" berhasil ditambahkan.", 201);
+    }
+
+    public function updateSupplier(Request $request, $id)
+    {
+        $supplier = HotelSupplier::find($id);
+        if (!$supplier) return $this->error('Syarikah tidak ditemukan', 404);
+        $validator = Validator::make($request->all(), [
+            'name'             => 'sometimes|required|string|min:2|max:150',
+            'contact_person'   => 'nullable|string|max:100',
+            'phone'            => 'nullable|string|max:50',
+            'bank_account_sar' => 'nullable|string|max:100',
+            'notes'            => 'nullable|string|max:500',
+        ]);
+        if ($validator->fails()) return $this->error('Validasi gagal: ' . $validator->errors()->first(), 422, $validator->errors());
+        $data = $validator->validated();
+        if (isset($data['name'])) {
+            $cleanName = strtoupper(preg_replace('/\s+/', ' ', trim((string) $data['name'])));
+            if (HotelSupplier::whereRaw('UPPER(TRIM(name)) = ?', [$cleanName])->where('id', '!=', $id)->exists()) {
+                return $this->error("Nama syarikah \"{$cleanName}\" sudah digunakan.", 422);
+            }
+            $data['name'] = $cleanName;
+        }
+        $supplier->update($data);
+        try {
+            LogHistory::create([
+                'created_by' => auth()->id() ?: 1,
+                'user_id'    => auth()->id() ?: 1,
+                'ip_address' => $request->ip() ?: '127.0.0.1',
+                'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                'action'     => "UPDATE SYARIKAH #{$supplier->id} ({$supplier->name})",
+            ]);
+        } catch (\Throwable $t) {}
+        return $this->success($supplier, 'Data syarikah berhasil diperbarui.');
+    }
+
+    public function deleteSupplier(Request $request, $id)
+    {
+        $supplier = HotelSupplier::find($id);
+        if (!$supplier) return $this->error('Syarikah tidak ditemukan', 404);
+        if ($supplier->allocations()->exists() || $supplier->payments()->exists()) {
+            return $this->error('Syarikah tidak dapat dihapus karena masih memiliki data alokasi atau pembayaran terkait.', 422);
+        }
+        $name = $supplier->name;
+        $supplier->delete();
+        try {
+            LogHistory::create([
+                'created_by' => auth()->id() ?: 1,
+                'user_id'    => auth()->id() ?: 1,
+                'ip_address' => $request->ip() ?: '127.0.0.1',
+                'browser'    => substr($request->userAgent() ?: 'Unknown', 0, 255),
+                'action'     => "HAPUS SYARIKAH #{$id} ({$name})",
+            ]);
+        } catch (\Throwable $t) {}
+        return $this->success(null, "Syarikah \"{$name}\" berhasil dihapus.");
     }
 
     /**
@@ -278,7 +414,7 @@ class HotelFinanceController extends Controller
         }
 
         foreach ($uploadedFiles as $file) {
-            if (count($paths) >= 10) {
+            if (count($paths) >= 20) {
                 break;
             }
             $stored = $this->storeUploadedReceiptFile($file);
@@ -308,10 +444,14 @@ class HotelFinanceController extends Controller
             'paid_by'           => 'nullable|string|max:150',
             'received_by'       => 'nullable|string|max:150',
             'invoice_number'    => 'nullable|string|max:100',
-            'proof_file'        => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
-            'proof_files'       => 'nullable|array|max:10',
-            'proof_files.*'     => 'file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
+            'proof_file'        => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,bmp,jfif,pdf|max:10240',
+            'proof_files'       => 'nullable|array|max:20',
+            'proof_files.*'     => 'file|mimes:jpg,jpeg,png,webp,gif,bmp,jfif,pdf|max:10240',
             'remarks'           => 'nullable|string',
+        ], [
+            'proof_files.max'     => 'Maksimal 20 file kwitansi per transaksi.',
+            'proof_files.*.mimes' => 'Format kwitansi harus JPG, PNG, WEBP, GIF, BMP, atau PDF.',
+            'proof_files.*.max'   => 'Ukuran tiap file kwitansi maksimal 10 MB.',
         ]);
 
         if ($validator->fails()) {
@@ -417,10 +557,14 @@ class HotelFinanceController extends Controller
             'paid_by'           => 'nullable|string|max:150',
             'received_by'       => 'nullable|string|max:150',
             'invoice_number'    => 'nullable|string|max:100',
-            'proof_file'        => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
-            'proof_files'       => 'nullable|array|max:10',
-            'proof_files.*'     => 'file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
+            'proof_file'        => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,bmp,jfif,pdf|max:10240',
+            'proof_files'       => 'nullable|array|max:20',
+            'proof_files.*'     => 'file|mimes:jpg,jpeg,png,webp,gif,bmp,jfif,pdf|max:10240',
             'remarks'           => 'nullable|string',
+        ], [
+            'proof_files.max'     => 'Maksimal 20 file kwitansi per transaksi.',
+            'proof_files.*.mimes' => 'Format kwitansi harus JPG, PNG, WEBP, GIF, BMP, atau PDF.',
+            'proof_files.*.max'   => 'Ukuran tiap file kwitansi maksimal 10 MB.',
         ]);
 
         if ($validator->fails()) {
@@ -593,6 +737,7 @@ class HotelFinanceController extends Controller
                   ->orWhere('action', 'like', '%TAMBAH GRUP%')
                   ->orWhere('action', 'like', '%ROMBONGAN%')
                   ->orWhere('action', 'like', '%CASH SAUDI%')
+                  ->orWhere('action', 'like', '%SYARIKAH%')
                   ->orWhere('action', 'like', '%HOTEL_%');
             });
 

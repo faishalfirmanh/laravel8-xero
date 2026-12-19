@@ -982,6 +982,9 @@ Route::prefix('v1/namiroh-hotel')->group(function () {
 
 
     Route::get('/finance/suppliers', [HotelFinanceController::class, 'suppliersList']);
+    Route::post('/finance/suppliers', [HotelFinanceController::class, 'storeSupplier']);
+    Route::put('/finance/suppliers/{id}', [HotelFinanceController::class, 'updateSupplier']);
+    Route::delete('/finance/suppliers/{id}', [HotelFinanceController::class, 'deleteSupplier']);
     Route::get('/finance/cash-saudi-report', [HotelFinanceController::class, 'cashSaudiReport']);
     Route::get('/finance/payments/{id}', [HotelFinanceController::class, 'showPayment']);
     Route::put('/finance/payments/{id}', [HotelFinanceController::class, 'updatePayment']);

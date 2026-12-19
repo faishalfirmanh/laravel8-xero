@@ -438,12 +438,17 @@
             <div class="tab-pane fade" id="tab-finance" role="tabpanel">
                 <!-- VENDOR TABS PILLS -->
                 <div class="card p-3 bg-light mb-3">
-                    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap">
-                        <span class="small fw-bold text-muted"><i class="fa-solid fa-building me-1 text-warning"></i>PILIH TAB VENDOR MUASSASAH (23 VENDOR RESMI):</span>
-                        <div style="min-width: 280px;">
-                            <select id="select-vendor-dropdown" class="form-select form-select-sm" onchange="selectVendorById(this.value)">
-                                <option value="">-- Tampilkan Semua Vendor --</option>
-                            </select>
+                    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                        <span class="small fw-bold text-muted"><i class="fa-solid fa-building me-1 text-warning"></i>PILIH TAB VENDOR MUASSASAH (<span id="lbl-vendor-count">23</span> SYARIKAH):</span>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div style="min-width: 260px;">
+                                <select id="select-vendor-dropdown" class="form-select form-select-sm" onchange="selectVendorById(this.value)">
+                                    <option value="">-- Tampilkan Semua Vendor --</option>
+                                </select>
+                            </div>
+                            <button type="button" class="btn btn-warning btn-sm fw-bold text-dark" onclick="openAddSupplierModal('select-vendor-dropdown')">
+                                <i class="fa-solid fa-plus-circle me-1"></i> Tambah Syarikah
+                            </button>
                         </div>
                     </div>
                     <div class="pills-scroller" id="vendor-pills-container">
@@ -925,7 +930,7 @@
                                 </div>
                                 <div id="fields-madinah" class="row g-2">
                                     <div class="col-md-5"><label class="form-label small fw-bold mb-1">Nama Hotel Madinah <span class="text-danger">*</span></label><input type="text" id="madinah-hotel" class="form-control form-control-sm" placeholder="Contoh: AMJAD ASSALAM, BURJ MAWADDAH"></div>
-                                    <div class="col-md-4"><label class="form-label small fw-bold mb-1">Syarikah / Vendor</label><select id="madinah-supplier-id" class="form-select form-select-sm supplier-select-opt"><option value="">-- Pilih Syarikah --</option></select></div>
+                                    <div class="col-md-4"><label class="form-label small fw-bold mb-1">Syarikah / Vendor</label><div class="input-group input-group-sm"><select id="madinah-supplier-id" class="form-select form-select-sm supplier-select-opt"><option value="">-- Pilih Syarikah --</option></select><button type="button" class="btn btn-outline-warning text-dark fw-bold" title="Tambah Syarikah Baru" onclick="openAddSupplierModal('madinah-supplier-id')"><i class="fa-solid fa-plus"></i></button></div></div>
                                     <div class="col-md-3"><label class="form-label small fw-bold mb-1">No. Reservasi / Voucher</label><input type="text" id="madinah-voucher" class="form-control form-control-sm" placeholder="Contoh: 794, CONF-RAHA"></div>
                                     <div class="col-md-3"><label class="form-label small fw-bold mb-1">Check-In <span class="text-danger">*</span></label><input type="date" id="madinah-in" class="form-control form-control-sm" onchange="calcCityNights('madinah')"></div>
                                     <div class="col-md-3"><label class="form-label small fw-bold mb-1">Check-Out <span class="text-danger">*</span></label><input type="date" id="madinah-out" class="form-control form-control-sm" onchange="calcCityNights('madinah')"></div>
@@ -949,7 +954,7 @@
                                 </div>
                                 <div id="fields-makkah" class="row g-2">
                                     <div class="col-md-5"><label class="form-label small fw-bold mb-1">Nama Hotel Makkah <span class="text-danger">*</span></label><input type="text" id="makkah-hotel" class="form-control form-control-sm" placeholder="Contoh: MATHER JIWAR, MANAZIL WISAM"></div>
-                                    <div class="col-md-4"><label class="form-label small fw-bold mb-1">Syarikah / Vendor</label><select id="makkah-supplier-id" class="form-select form-select-sm supplier-select-opt"><option value="">-- Pilih Syarikah --</option></select></div>
+                                    <div class="col-md-4"><label class="form-label small fw-bold mb-1">Syarikah / Vendor</label><div class="input-group input-group-sm"><select id="makkah-supplier-id" class="form-select form-select-sm supplier-select-opt"><option value="">-- Pilih Syarikah --</option></select><button type="button" class="btn btn-outline-warning text-dark fw-bold" title="Tambah Syarikah Baru" onclick="openAddSupplierModal('makkah-supplier-id')"><i class="fa-solid fa-plus"></i></button></div></div>
                                     <div class="col-md-3"><label class="form-label small fw-bold mb-1">No. Reservasi / Voucher</label><input type="text" id="makkah-voucher" class="form-control form-control-sm" placeholder="Contoh: 244, CONF-BAKKAH"></div>
                                     <div class="col-md-3"><label class="form-label small fw-bold mb-1">Check-In <span class="text-danger">*</span></label><input type="date" id="makkah-in" class="form-control form-control-sm" onchange="calcCityNights('makkah')"></div>
                                     <div class="col-md-3"><label class="form-label small fw-bold mb-1">Check-Out <span class="text-danger">*</span></label><input type="date" id="makkah-out" class="form-control form-control-sm" onchange="calcCityNights('makkah')"></div>
@@ -1088,10 +1093,15 @@
                 <form id="formAddPayment">
                     <div class="modal-body p-4">
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Vendor Muassasah <span class="text-danger">*</span></label>
-                            <select name="supplier_id" id="pay-supplier-id" class="form-select" required>
-                                <option value="">-- Pilih Vendor --</option>
-                            </select>
+                            <label class="form-label fw-bold">Vendor Muassasah / Syarikah <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <select name="supplier_id" id="pay-supplier-id" class="form-select" required>
+                                    <option value="">-- Pilih Vendor --</option>
+                                </select>
+                                <button type="button" class="btn btn-outline-success fw-bold" onclick="openAddSupplierModal('pay-supplier-id')" title="Tambah Syarikah Baru">
+                                    <i class="fa-solid fa-plus me-1"></i> Syarikah Baru
+                                </button>
+                            </div>
                         </div>
                         <div class="row g-2 mb-3">
                             <div class="col-6">
@@ -1152,6 +1162,20 @@
                             <input type="text" name="payment_reference" class="form-control" placeholder="Contoh: Kuitansi #884 / Transfer BSI SAR">
                         </div>
                         <div class="mb-3">
+                            <label class="form-label fw-bold d-flex align-items-center justify-content-between">
+                                <span><i class="fa-solid fa-receipt text-success me-1"></i> Upload Bukti Kwitansi <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">Bisa &gt; 1 File</span></span>
+                                <span class="badge bg-secondary-subtle text-dark" id="pay-proof-count-badge">0 File</span>
+                            </label>
+                            <input type="file" id="pay-proof-file" multiple class="d-none" accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.jfif,.pdf" onchange="onPayModalFileSelected(this)">
+                            <div class="p-2 border border-success border-dashed rounded bg-light d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <small class="text-muted">Pilih 1 atau banyak file kwitansi (JPG/PNG/PDF). Bisa klik tambah berkali-kali.</small>
+                                <button type="button" class="btn btn-outline-success btn-sm fw-bold" onclick="document.getElementById('pay-proof-file').click()">
+                                    <i class="fa-solid fa-file-circle-plus me-1"></i> + Pilih / Tambah Kwitansi
+                                </button>
+                            </div>
+                            <div id="pay-proof-preview-list" class="d-flex flex-wrap gap-2 mt-2"></div>
+                        </div>
+                        <div class="mb-3">
                             <label class="form-label fw-bold">Catatan / Peruntukan</label>
                             <textarea name="remarks" class="form-control" rows="2" placeholder="Contoh: Pelunasan kamar rombongan Pak Umam di Madinah"></textarea>
                         </div>
@@ -1202,21 +1226,46 @@
                     <div class="row g-3">
                         <div class="col-md-6"><label class="form-label small fw-bold mb-1">Tanggal Note Pembayaran <span class="text-danger">*</span></label><input type="date" id="cs-note-date" name="note_date" class="form-control form-control-sm" required></div>
                         <div class="col-md-6"><label class="form-label small fw-bold mb-1">Tanggal Dibayarkan <span class="text-danger">*</span></label><input type="date" id="cs-payment-date" name="payment_date" class="form-control form-control-sm" required></div>
-                        <div class="col-md-6"><label class="form-label small fw-bold mb-1">Syarikah / Vendor <span class="text-danger">*</span></label><select id="cs-supplier-id" name="supplier_id" class="form-select form-select-sm" required><option value="">-- Pilih Syarikah --</option></select></div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">Syarikah / Vendor <span class="text-danger">*</span></label>
+                            <div class="input-group input-group-sm">
+                                <select id="cs-supplier-id" name="supplier_id" class="form-select form-select-sm" required><option value="">-- Pilih Syarikah --</option></select>
+                                <button type="button" class="btn btn-outline-success fw-bold" onclick="openAddSupplierModal('cs-supplier-id')" title="Tambah Syarikah Baru jika belum ada di daftar">
+                                    <i class="fa-solid fa-plus me-1"></i> Baru
+                                </button>
+                            </div>
+                        </div>
                         <div class="col-md-6"><label class="form-label small fw-bold mb-1">Total Pembayaran (SAR) <span class="text-danger">*</span></label><div class="input-group input-group-sm"><span class="input-group-text fw-bold bg-success-subtle text-success">SAR</span><input type="number" step="0.01" min="0.01" id="cs-amount-sar" name="amount_sar" class="form-control fw-bold text-end text-success" placeholder="25000.00" required></div></div>
                         <div class="col-md-6"><label class="form-label small fw-bold mb-1">Yang Membayarkan <span class="text-danger">*</span></label><input type="text" id="cs-paid-by" name="paid_by" class="form-control form-control-sm" placeholder="Contoh: Ust. Ahmad" required></div>
                         <div class="col-md-6"><label class="form-label small fw-bold mb-1">Penerima Pembayaran <span class="text-danger">*</span></label><input type="text" id="cs-received-by" name="received_by" class="form-control form-control-sm" placeholder="Contoh: Mr. Azhar" required></div>
-                        <div class="col-md-6"><label class="form-label small fw-bold mb-1">Nomor Kwitansi / Ref</label><input type="text" id="cs-payment-ref" name="payment_reference" class="form-control form-control-sm" placeholder="KW-SAU-001"></div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-bold mb-1">Upload Kwitansi <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">Bisa &gt; 1 File</span></label>
-                            <input type="file" id="cs-proof-file" name="proof_files[]" multiple class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" onchange="onCashSaudiFileSelected(this)">
-                            <small class="text-muted" style="font-size:0.72rem;">Bisa pilih banyak file sekaligus atau tambah bertahap (maks. 10 file, JPG/PNG/WEBP/PDF @ 5MB).</small>
+                        <div class="col-md-12"><label class="form-label small fw-bold mb-1">Nomor Kwitansi / Ref</label><input type="text" id="cs-payment-ref" name="payment_reference" class="form-control form-control-sm" placeholder="Contoh: KW-SAU-001, KW-SAU-002 atau MENYUSUL"></div>
+                        <div class="col-12" id="cs-receipt-upload-section">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <label class="form-label small fw-bold mb-0">
+                                    <i class="fa-solid fa-receipt text-success me-1"></i> Upload Bukti Kwitansi
+                                    <span class="badge bg-success ms-1">Bisa Upload Lebih Dari 1 Kwitansi</span>
+                                </label>
+                                <span class="badge bg-light text-dark border" id="cs-proof-top-counter">0 / 20 File</span>
+                            </div>
+                            <input type="file" id="cs-proof-file" name="proof_files[]" multiple class="d-none" accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.jfif,.pdf" onchange="onCashSaudiFileSelected(this)">
+                            <div id="cs-dropzone" class="p-3 rounded text-center bg-light" style="border:2px dashed #198754;cursor:pointer;transition:background .15s;" onclick="document.getElementById('cs-proof-file').click()" ondragover="event.preventDefault();this.style.background='#e8f5e9';" ondragleave="this.style.background='';" ondrop="onCashSaudiDrop(event)">
+                                <div class="d-flex align-items-center justify-content-center flex-wrap gap-2">
+                                    <button type="button" class="btn btn-success btn-sm fw-bold px-3" onclick="event.stopPropagation();document.getElementById('cs-proof-file').click()">
+                                        <i class="fa-solid fa-file-circle-plus me-1"></i> + Pilih / Tambah File Kwitansi
+                                    </button>
+                                    <span class="small text-muted">atau tarik &amp; lepas file ke sini (JPG, PNG, PDF — maks. 20 file)</span>
+                                </div>
+                                <div class="small text-success mt-1" style="font-size:0.74rem;"><i class="fa-solid fa-circle-info me-1"></i>Klik tombol hijau berkali-kali untuk menambahkan kwitansi ke-2, ke-3, dst. tanpa menimpa file sebelumnya.</div>
+                            </div>
                         </div>
                         <div class="col-12 d-none" id="cs-proof-preview-wrap">
-                            <div class="p-2 border rounded bg-light">
+                            <div class="p-2 border rounded bg-white">
                                 <div class="d-flex align-items-center justify-content-between mb-2">
                                     <span class="small fw-bold text-dark" id="cs-proof-count-label"><i class="fa-solid fa-paperclip me-1 text-success"></i>0 Kwitansi Terlampir</span>
-                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="clearCashSaudiProof()"><i class="fa-solid fa-trash-can me-1"></i> Hapus Semua</button>
+                                    <div class="d-flex gap-1">
+                                        <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 fw-semibold" onclick="document.getElementById('cs-proof-file').click()"><i class="fa-solid fa-plus me-1"></i> Tambah Lagi</button>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="clearCashSaudiProof()"><i class="fa-solid fa-trash-can me-1"></i> Hapus Semua</button>
+                                    </div>
                                 </div>
                                 <div class="d-flex flex-wrap gap-2" id="cs-proof-preview-content"></div>
                             </div>
@@ -1260,6 +1309,50 @@
             </div>
         </div>
     </div>
+    <!-- MODAL TAMBAH SYARIKAH / VENDOR BARU (EMAIL #367) -->
+    <div class="modal fade" id="modalAddSupplier" tabindex="-1" aria-hidden="true" style="z-index: 1085;">
+        <div class="modal-dialog modal-dialog-centered">
+            <form id="formAddSupplier" class="modal-content shadow-lg border-warning">
+                <div class="modal-header bg-warning text-dark py-2 px-3">
+                    <h6 class="modal-title fw-bold mb-0"><i class="fa-solid fa-building-circle-check me-2"></i>Tambah Syarikah / Vendor Baru</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <input type="hidden" id="add-sup-target-select" value="">
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold mb-1">Nama Syarikah / Vendor <span class="text-danger">*</span></label>
+                        <input type="text" id="add-sup-name" class="form-control form-control-sm text-uppercase" placeholder="Contoh: JIWAR AL SAHA / AL HARAMAIN" required maxlength="150">
+                        <small class="text-muted" style="font-size:0.72rem;">Otomatis tersimpan ke seluruh pilihan Syarikah di sistem hotel.</small>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">Nama Kontak / PIC</label>
+                            <input type="text" id="add-sup-contact" class="form-control form-control-sm" placeholder="Contoh: Ahmed Abdul Lathif" maxlength="100">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">No. WA / Telepon</label>
+                            <input type="text" id="add-sup-phone" class="form-control form-control-sm" placeholder="Contoh: +966 5xx xxx xxx" maxlength="50">
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold mb-1">Rekening Bank SAR (Opsional)</label>
+                        <input type="text" id="add-sup-bank" class="form-control form-control-sm" placeholder="IBAN / Al Rajhi / SNB..." maxlength="100">
+                    </div>
+                    <div>
+                        <label class="form-label small fw-bold mb-1">Catatan (Opsional)</label>
+                        <textarea id="add-sup-notes" class="form-control form-control-sm" rows="2" placeholder="Daftar hotel atau catatan khusus syarikah ini..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" id="btn-save-new-supplier" class="btn btn-warning btn-sm fw-bold text-dark px-3">
+                        <i class="fa-solid fa-check-circle me-1"></i> Simpan Syarikah
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         let searchTimeout = null;
@@ -1279,6 +1372,7 @@
         let csExistingProofs = [];
         let csRemovedProofPaths = [];
         let csPendingFiles = [];
+        let payPendingFiles = [];
         let csGalleryItems = [];
         let csGalleryIndex = 0;
         let csGalleryBaseTitle = 'Bukti Kwitansi';
@@ -1945,36 +2039,137 @@
         // =========================================================================
         // 2. TAB KAS SAUDI & VENDOR (PER VENDOR TABS & 10 KOLOM EMAIL #296)
         // =========================================================================
-        function loadSuppliersAndTabs() {
-            fetch('/api/v1/namiroh-hotel/finance/suppliers', { headers: { 'Accept': 'application/json' } })
+        function loadSuppliersAndTabs(selectSupplierId = null, targetSelectId = null) {
+            return fetch('/api/v1/namiroh-hotel/finance/suppliers', { headers: { 'Accept': 'application/json' } })
                 .then(r => r.json()).then(res => {
                     allSuppliersList = res.data || [];
+                    const lblCnt = document.getElementById('lbl-vendor-count');
+                    if (lblCnt) lblCnt.innerText = allSuppliersList.length;
+                    const statSup = document.getElementById('stat-suppliers');
+                    if (statSup) statSup.innerText = allSuppliersList.length.toLocaleString();
+
                     const selectEl = document.getElementById('select-vendor-dropdown');
                     const modalPaySelect = document.getElementById('pay-supplier-id');
                     const citySupSelects = document.querySelectorAll('.supplier-select-opt');
                     const pillsBox = document.getElementById('vendor-pills-container');
+                    const csFilterSup = document.getElementById('cs-filter-supplier');
+                    const csModalSup = document.getElementById('cs-supplier-id');
+
+                    const prevSelectVal = selectEl ? selectEl.value : '';
+                    const prevPayVal = modalPaySelect ? modalPaySelect.value : '';
+                    const prevCsFilterVal = csFilterSup ? csFilterSup.value : '';
+                    const prevCsModalVal = csModalSup ? csModalSup.value : '';
+                    const prevCityVals = Array.from(citySupSelects).map(s => s.value);
 
                     let selectHtml = '<option value="">-- Tampilkan Semua Vendor Muassasah --</option>';
                     let modalHtml = '<option value="">-- Pilih Vendor Muassasah --</option>';
-                    let pillsHtml = '<button class="vendor-pill active" id="pill-all" onclick="selectVendorById(\'\')">Semua Vendor</button>';
+                    let pillsHtml = `<button class="vendor-pill ${!currentVendorId ? 'active' : ''}" id="pill-all" onclick="selectVendorById('')">Semua Vendor</button>`;
 
                     allSuppliersList.forEach((s) => {
-                        selectHtml += `<option value="${s.id}">${s.name}</option>`;
-                        modalHtml += `<option value="${s.id}">${s.name}</option>`;
-                        pillsHtml += `<button class="vendor-pill" id="pill-${s.id}" onclick="selectVendorById(${s.id})">${s.name}</button>`;
+                        const safeName = escHtml(s.name);
+                        selectHtml += `<option value="${s.id}">${safeName}</option>`;
+                        modalHtml += `<option value="${s.id}">${safeName}</option>`;
+                        pillsHtml += `<button class="vendor-pill ${String(currentVendorId) === String(s.id) ? 'active' : ''}" id="pill-${s.id}" onclick="selectVendorById(${s.id})">${safeName}</button>`;
                     });
 
-                    selectEl.innerHTML = selectHtml;
-                    modalPaySelect.innerHTML = modalHtml;
-                    citySupSelects.forEach(sel => { sel.innerHTML = modalHtml; });
-                    pillsBox.innerHTML = pillsHtml;
+                    if (selectEl) { selectEl.innerHTML = selectHtml; selectEl.value = prevSelectVal; }
+                    if (modalPaySelect) { modalPaySelect.innerHTML = modalHtml; modalPaySelect.value = prevPayVal; }
+                    citySupSelects.forEach((sel, idx) => { sel.innerHTML = modalHtml; sel.value = prevCityVals[idx] || ''; });
+                    if (pillsBox) pillsBox.innerHTML = pillsHtml;
 
-                    const csFilterSup = document.getElementById('cs-filter-supplier');
-                    const csModalSup = document.getElementById('cs-supplier-id');
-                    if (csFilterSup) csFilterSup.innerHTML = '<option value="">-- Semua Syarikah --</option>' + allSuppliersList.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
-                    if (csModalSup) csModalSup.innerHTML = '<option value="">-- Pilih Syarikah --</option>' + allSuppliersList.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
+                    if (csFilterSup) {
+                        csFilterSup.innerHTML = '<option value="">-- Semua Syarikah --</option>' + allSuppliersList.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
+                        csFilterSup.value = prevCsFilterVal;
+                    }
+                    if (csModalSup) {
+                        csModalSup.innerHTML = '<option value="">-- Pilih Syarikah --</option>' + allSuppliersList.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
+                        csModalSup.value = prevCsModalVal;
+                    }
+
+                    if (selectSupplierId && targetSelectId) {
+                        const targetEl = document.getElementById(targetSelectId);
+                        if (targetEl) {
+                            targetEl.value = String(selectSupplierId);
+                            if (targetSelectId === 'select-vendor-dropdown') {
+                                selectVendorById(selectSupplierId);
+                            }
+                        }
+                    }
                 });
         }
+
+        // MODAL TAMBAH SYARIKAH BARU (EMAIL #367)
+        function openAddSupplierModal(targetSelectId = '') {
+            const form = document.getElementById('formAddSupplier');
+            if (form) form.reset();
+            document.getElementById('add-sup-target-select').value = targetSelectId || '';
+            const modalEl = document.getElementById('modalAddSupplier');
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            setTimeout(() => {
+                const backdrops = document.querySelectorAll('.modal-backdrop');
+                if (backdrops.length > 1) backdrops[backdrops.length - 1].style.zIndex = '1080';
+                const nameInp = document.getElementById('add-sup-name');
+                if (nameInp) nameInp.focus();
+            }, 150);
+        }
+
+        document.getElementById('formAddSupplier').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btn-save-new-supplier');
+            const nameVal = document.getElementById('add-sup-name').value.trim();
+            const targetSelectId = document.getElementById('add-sup-target-select').value;
+            if (nameVal.length < 2) {
+                Swal.fire('Perhatian', 'Nama syarikah minimal 2 karakter.', 'warning');
+                return;
+            }
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Menyimpan...';
+
+            fetch('/api/v1/namiroh-hotel/finance/suppliers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({
+                    name: nameVal,
+                    contact_person: document.getElementById('add-sup-contact').value.trim() || null,
+                    phone: document.getElementById('add-sup-phone').value.trim() || null,
+                    bank_account_sar: document.getElementById('add-sup-bank').value.trim() || null,
+                    notes: document.getElementById('add-sup-notes').value.trim() || null,
+                })
+            })
+            .then(r => r.json())
+            .then(res => {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-check-circle me-1"></i> Simpan Syarikah';
+                if (res.status && res.data) {
+                    const newSup = res.data;
+                    bootstrap.Modal.getInstance(document.getElementById('modalAddSupplier')).hide();
+                    loadSuppliersAndTabs(newSup.id, targetSelectId).then(() => loadVendorRecap());
+                    Swal.fire({ icon: 'success', title: 'Syarikah Ditambahkan!', text: `"${newSup.name}" siap dipilih di semua form.`, timer: 2000, showConfirmButton: false });
+                } else if (res.errors && res.errors.existing_supplier) {
+                    const ex = res.errors.existing_supplier;
+                    Swal.fire({
+                        icon: 'info',
+                        title: 'Syarikah Sudah Ada',
+                        text: `"${ex.name}" sudah terdaftar. Pilih syarikah ini sekarang?`,
+                        showCancelButton: true,
+                        confirmButtonText: 'Ya, Pilih',
+                        cancelButtonText: 'Tutup'
+                    }).then(r2 => {
+                        if (r2.isConfirmed) {
+                            bootstrap.Modal.getInstance(document.getElementById('modalAddSupplier')).hide();
+                            loadSuppliersAndTabs(ex.id, targetSelectId);
+                        }
+                    });
+                } else {
+                    Swal.fire('Gagal', res.message || 'Gagal menambah syarikah.', 'error');
+                }
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-check-circle me-1"></i> Simpan Syarikah';
+                Swal.fire('Error', err.message, 'error');
+            });
+        });
 
         function selectVendorById(supplierId) {
             currentVendorId = supplierId ? String(supplierId) : '';
@@ -2147,9 +2342,50 @@
             if (currentVendorId) {
                 document.getElementById('pay-supplier-id').value = currentVendorId;
             }
+            const payDateEl = document.getElementById('pay-date');
+            if (payDateEl) payDateEl.value = getWibDateStr(0);
             document.getElementById('payment-items-tbody').innerHTML = '';
             document.getElementById('pay-amount-sar').value = '';
+            payPendingFiles = [];
+            renderPayModalProofList();
             new bootstrap.Modal(document.getElementById('modalAddPayment')).show();
+        }
+
+        async function onPayModalFileSelected(input) {
+            if (!input.files || input.files.length === 0) return;
+            const files = Array.from(input.files);
+            input.value = '';
+            for (const rawFile of files) {
+                if (payPendingFiles.length >= 20) break;
+                const file = await compressReceiptImageIfNeeded(rawFile);
+                const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+                const entry = { file, isPdf, previewUrl: null };
+                payPendingFiles.push(entry);
+                if (!isPdf) {
+                    const reader = new FileReader();
+                    reader.onload = ev => { entry.previewUrl = ev.target.result; renderPayModalProofList(); };
+                    reader.readAsDataURL(file);
+                }
+            }
+            renderPayModalProofList();
+        }
+
+        function removePayModalProof(idx) {
+            payPendingFiles.splice(idx, 1);
+            renderPayModalProofList();
+        }
+
+        function renderPayModalProofList() {
+            const box = document.getElementById('pay-proof-preview-list');
+            const badge = document.getElementById('pay-proof-count-badge');
+            if (badge) badge.innerText = `${payPendingFiles.length} File`;
+            if (!box) return;
+            box.innerHTML = payPendingFiles.map((entry, idx) => {
+                const thumb = entry.isPdf
+                    ? `<div class="d-flex align-items-center justify-content-center bg-white border rounded" style="height:40px;width:40px;"><i class="fa-solid fa-file-pdf text-danger"></i></div>`
+                    : (entry.previewUrl ? `<img src="${entry.previewUrl}" style="height:40px;width:40px;object-fit:cover;border-radius:4px;border:1px solid #198754;">` : `<div class="d-flex align-items-center justify-content-center bg-white border rounded" style="height:40px;width:40px;"><i class="fa-regular fa-image text-success"></i></div>`);
+                return `<div class="d-flex align-items-center gap-2 bg-success-subtle border border-success-subtle rounded p-1 pe-2" style="max-width:220px;">${thumb}<div class="overflow-hidden" style="min-width:0;"><div class="small fw-semibold text-truncate">${escHtml(entry.file.name)}</div><div class="text-success" style="font-size:0.7rem;">#${idx + 1} • ${Math.max(1, Math.round(entry.file.size / 1024))} KB</div></div><button type="button" class="btn btn-outline-danger btn-sm py-0 px-1" onclick="removePayModalProof(${idx})"><i class="fa-solid fa-xmark"></i></button></div>`;
+            }).join('');
         }
 
         function addPaymentItemRow(hotelName = '', resNo = '', payType = 'Pelunasan', amount = '') {
@@ -2463,20 +2699,24 @@
                 }
             });
 
-            const payload = {
-                supplier_id: parseInt(form.supplier_id.value),
-                payment_date: form.payment_date.value,
-                payment_method: form.payment_method.value,
-                amount_sar: parseFloat(form.amount_sar.value),
-                payment_reference: form.payment_reference.value,
-                remarks: form.remarks.value,
-                items: items
-            };
+            const fd = new FormData();
+            fd.append('supplier_id', form.supplier_id.value);
+            fd.append('payment_date', form.payment_date.value);
+            fd.append('payment_method', form.payment_method.value);
+            fd.append('amount_sar', form.amount_sar.value);
+            fd.append('payment_reference', form.payment_reference.value || '');
+            fd.append('remarks', form.remarks.value || '');
+            if (items.length > 0) {
+                fd.append('items', JSON.stringify(items));
+            }
+            (payPendingFiles || []).forEach(entry => {
+                if (entry && entry.file) fd.append('proof_files[]', entry.file);
+            });
 
             fetch('/api/v1/namiroh-hotel/finance/payments', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                body: JSON.stringify(payload)
+                headers: { 'Accept': 'application/json' },
+                body: fd
             })
             .then(r => r.json()).then(res => {
                 btn.disabled = false;
@@ -2486,6 +2726,8 @@
                     Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Pembayaran kas berhasil dicatat.', timer: 2000, showConfirmButton: false });
                     bootstrap.Modal.getInstance(document.getElementById('modalAddPayment')).hide();
                     form.reset();
+                    payPendingFiles = [];
+                    renderPayModalProofList();
                     loadVendorRecap();
                     loadCashSaudiReport(1);
                     loadOverallStats();
@@ -2934,16 +3176,17 @@
             const remHtml = p.remarks ? `<div class="small text-muted text-truncate" style="max-width:200px;" title="${escHtml(p.remarks)}">${escHtml(p.remarks)}</div>` : '';
 
             const proofs = getPaymentProofItems(p);
-            let receiptCell = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Belum Upload</span>';
+            const quickAddBtn = `<button type="button" class="btn btn-outline-primary py-0 px-1" style="font-size:0.7rem;" title="Tambah / Kelola Multi-Kwitansi" onclick="editCashSaudiPayment(${p.id}, true)"><i class="fa-solid fa-plus"></i></button>`;
+            let receiptCell = `<div class="d-flex justify-content-center align-items-center gap-1"><span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Belum Upload</span>${quickAddBtn}</div>`;
             if (proofs.length === 1) {
-                receiptCell = `<button type="button" class="btn btn-outline-success cs-receipt-btn" onclick="openPaymentReceiptGallery(${p.id}, 0)"><i class="fa-solid fa-file-invoice"></i> Lihat</button>${refHtml}`;
+                receiptCell = `<div class="d-flex justify-content-center align-items-center gap-1"><button type="button" class="btn btn-outline-success cs-receipt-btn" onclick="openPaymentReceiptGallery(${p.id}, 0)"><i class="fa-solid fa-file-invoice"></i> Lihat (1)</button>${quickAddBtn}</div>${refHtml}`;
             } else if (proofs.length > 1) {
                 const quickPills = proofs.slice(0, 4).map((_, idx) =>
                     `<button type="button" class="btn btn-light border py-0 px-1" style="font-size:0.7rem;" title="Lihat Kwitansi #${idx + 1}" onclick="openPaymentReceiptGallery(${p.id}, ${idx})">#${idx + 1}</button>`
                 ).join('') + (proofs.length > 4 ? `<span class="small text-muted">+${proofs.length - 4}</span>` : '');
-                receiptCell = `<button type="button" class="btn btn-outline-success cs-receipt-btn" onclick="openPaymentReceiptGallery(${p.id}, 0)"><i class="fa-solid fa-images"></i> ${proofs.length} Kwitansi</button><div class="d-flex justify-content-center flex-wrap gap-1 mt-1">${quickPills}</div>${refHtml}`;
+                receiptCell = `<div class="d-flex justify-content-center align-items-center gap-1"><button type="button" class="btn btn-outline-success cs-receipt-btn" onclick="openPaymentReceiptGallery(${p.id}, 0)"><i class="fa-solid fa-images"></i> ${proofs.length} Kwitansi</button>${quickAddBtn}</div><div class="d-flex justify-content-center flex-wrap gap-1 mt-1">${quickPills}</div>${refHtml}`;
             } else if (p.payment_reference) {
-                receiptCell = `<span class="badge bg-info-subtle text-dark border">${escHtml(p.payment_reference)}</span><div class="small text-muted">Tanpa foto</div>`;
+                receiptCell = `<div class="d-flex justify-content-center align-items-center gap-1"><span class="badge bg-info-subtle text-dark border">${escHtml(p.payment_reference)}</span>${quickAddBtn}</div><div class="small text-muted">Tanpa foto</div>`;
             }
 
             return `<tr id="row-cs-${p.id}">
@@ -3009,7 +3252,7 @@
                     (last > 1 ? `<div class="btn-group btn-group-sm"><button class="btn btn-outline-secondary" ${cur <= 1 ? 'disabled' : ''} onclick="loadCashSaudiReport(${cur - 1})">Prev</button><button class="btn btn-outline-secondary" disabled>Hal ${cur}/${last}</button><button class="btn btn-outline-secondary" ${cur >= last ? 'disabled' : ''} onclick="loadCashSaudiReport(${cur + 1})">Next</button></div>` : '');
             }
         }
-        function openCashSaudiModal(editItem = null) {
+        function openCashSaudiModal(editItem = null, focusUpload = false) {
             const form = document.getElementById('formCashSaudi');
             form.reset();
             const todayIso = getWibDateStr(0);
@@ -3032,21 +3275,62 @@
             csRemovedProofPaths = [];
             csPendingFiles = [];
             renderCashSaudiProofList();
-            new bootstrap.Modal(document.getElementById('modalCashSaudi')).show();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCashSaudi')).show();
+            if (focusUpload) {
+                setTimeout(() => {
+                    const sec = document.getElementById('cs-receipt-upload-section');
+                    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 250);
+            }
         }
 
-        function editCashSaudiPayment(id) {
+        function editCashSaudiPayment(id, focusUpload = false) {
             const found = csLastItems.find(x => String(x.id) === String(id));
-            if (found) { openCashSaudiModal(found); return; }
+            if (found) { openCashSaudiModal(found, focusUpload); return; }
             fetch(`/api/v1/namiroh-hotel/finance/payments/${id}`, { headers: { 'Accept': 'application/json' } })
-                .then(r => r.json()).then(res => { if (res.status && res.data) openCashSaudiModal(res.data); });
+                .then(r => r.json()).then(res => { if (res.status && res.data) openCashSaudiModal(res.data, focusUpload); });
+        }
+
+        function compressReceiptImageIfNeeded(file) {
+            return new Promise(resolve => {
+                if (!file || !file.type || !file.type.startsWith('image/') || file.type === 'image/gif' || file.size <= 800 * 1024) {
+                    resolve(file);
+                    return;
+                }
+                const img = new Image();
+                const objUrl = URL.createObjectURL(file);
+                img.onload = () => {
+                    URL.revokeObjectURL(objUrl);
+                    const maxDim = 1600;
+                    let w = img.width, h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        const scale = Math.min(maxDim / w, maxDim / h);
+                        w = Math.round(w * scale);
+                        h = Math.round(h * scale);
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    canvas.toBlob(blob => {
+                        if (!blob || blob.size >= file.size) { resolve(file); return; }
+                        const newName = (file.name || 'kwitansi.jpg').replace(/\.[^.]+$/, '') + '.jpg';
+                        resolve(new File([blob], newName, { type: 'image/jpeg', lastModified: Date.now() }));
+                    }, 'image/jpeg', 0.82);
+                };
+                img.onerror = () => { URL.revokeObjectURL(objUrl); resolve(file); };
+                img.src = objUrl;
+            });
         }
 
         function renderCashSaudiProofList() {
             const wrap = document.getElementById('cs-proof-preview-wrap');
             const cont = document.getElementById('cs-proof-preview-content');
             const lbl = document.getElementById('cs-proof-count-label');
+            const topCnt = document.getElementById('cs-proof-top-counter');
             const total = csExistingProofs.length + csPendingFiles.length;
+            if (topCnt) topCnt.innerText = `${total} / 20 File`;
             if (total === 0) {
                 wrap.classList.add('d-none');
                 cont.innerHTML = '';
@@ -3069,26 +3353,41 @@
                     : (entry.previewUrl
                         ? `<img src="${entry.previewUrl}" style="height:44px;width:44px;object-fit:cover;border-radius:6px;border:1px solid #198754;">`
                         : `<div class="d-flex align-items-center justify-content-center bg-white border rounded" style="height:44px;width:44px;"><i class="fa-regular fa-image text-success fs-5"></i></div>`);
-                return `<div class="d-flex align-items-center gap-2 bg-success-subtle border border-success-subtle rounded p-1 pe-2" style="max-width:230px;">${thumb}<div class="overflow-hidden" style="min-width:0;"><div class="small fw-semibold text-truncate" title="${escHtml(entry.file.name)}">${escHtml(entry.file.name)}</div><div class="text-success" style="font-size:0.7rem;">Baru • ${Math.max(1, Math.round(entry.file.size / 1024))} KB</div></div><button type="button" class="btn btn-outline-danger btn-sm py-0 px-1 ms-1" title="Batal unggah" onclick="removePendingCashSaudiProof(${idx})"><i class="fa-solid fa-xmark"></i></button></div>`;
+                return `<div class="d-flex align-items-center gap-2 bg-success-subtle border border-success-subtle rounded p-1 pe-2" style="max-width:230px;">${thumb}<div class="overflow-hidden" style="min-width:0;"><div class="small fw-semibold text-truncate" title="${escHtml(entry.file.name)}">Kwitansi #${csExistingProofs.length + idx + 1} • ${escHtml(entry.file.name)}</div><div class="text-success" style="font-size:0.7rem;">Baru • ${Math.max(1, Math.round(entry.file.size / 1024))} KB</div></div><button type="button" class="btn btn-outline-danger btn-sm py-0 px-1 ms-1" title="Batal unggah" onclick="removePendingCashSaudiProof(${idx})"><i class="fa-solid fa-xmark"></i></button></div>`;
             }).join('');
 
             cont.innerHTML = existingHtml + pendingHtml;
         }
 
+        function onCashSaudiDrop(ev) {
+            ev.preventDefault();
+            const dz = document.getElementById('cs-dropzone');
+            if (dz) dz.style.background = '';
+            if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length > 0) {
+                addFilesToCashSaudiQueue(Array.from(ev.dataTransfer.files));
+            }
+        }
+
         function onCashSaudiFileSelected(input) {
             if (!input.files || input.files.length === 0) return;
-            document.getElementById('cs-remove-proof').value = '0';
             const files = Array.from(input.files);
+            input.value = '';
+            addFilesToCashSaudiQueue(files);
+        }
+
+        async function addFilesToCashSaudiQueue(files) {
+            document.getElementById('cs-remove-proof').value = '0';
             let skippedLimit = false;
-            files.forEach(file => {
-                if (csExistingProofs.length + csPendingFiles.length >= 10) {
+            for (const rawFile of files) {
+                if (csExistingProofs.length + csPendingFiles.length >= 20) {
                     skippedLimit = true;
-                    return;
+                    break;
                 }
-                const dup = csPendingFiles.some(x => x.file.name === file.name && x.file.size === file.size && x.file.lastModified === file.lastModified);
-                if (dup) return;
+                const dup = csPendingFiles.some(x => x.origName === rawFile.name && x.origSize === rawFile.size && x.origMod === rawFile.lastModified);
+                if (dup) continue;
+                const file = await compressReceiptImageIfNeeded(rawFile);
                 const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-                const entry = { file, isPdf, previewUrl: null };
+                const entry = { file, origName: rawFile.name, origSize: rawFile.size, origMod: rawFile.lastModified, isPdf, previewUrl: null };
                 csPendingFiles.push(entry);
                 if (!isPdf) {
                     const reader = new FileReader();
@@ -3098,10 +3397,9 @@
                     };
                     reader.readAsDataURL(file);
                 }
-            });
-            input.value = '';
+            }
             if (skippedLimit) {
-                Swal.fire({ icon: 'info', title: 'Maksimal 10 Kwitansi', text: 'Setiap transaksi dapat melampirkan hingga 10 file kwitansi.', timer: 2200, showConfirmButton: false });
+                Swal.fire({ icon: 'info', title: 'Maksimal 20 Kwitansi', text: 'Setiap transaksi dapat melampirkan hingga 20 file kwitansi.', timer: 2200, showConfirmButton: false });
             }
             renderCashSaudiProofList();
         }
