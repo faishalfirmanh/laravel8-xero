@@ -393,8 +393,8 @@
                 @endforeach
 
                 <tr class="total-row">
-                    <td colspan="5" class="text-right">TOTAL SAR</td>
-                    <td class="text-right amount-blue">SAR {{ number_format($hotel->total_payment) }}</td>
+                    <td colspan="5" class="text-right">TOTAL {{ $hotel->type_currency }}</td>
+                    <td class="text-right amount-blue">{{ $hotel->type_currency }} {{ number_format($hotel->total_payment) }}</td>
                 </tr>
             </tbody>
         </table>

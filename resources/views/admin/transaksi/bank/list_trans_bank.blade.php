@@ -1682,7 +1682,7 @@ $('#btnResetFilterDate').on('click', function () {
                     params.page = params.page || 1;
                     return {
                         results: $.map(response.data?.data || [], function(item) {
-                            return { id: item.id, text: item.name, account_type: item.account_type || '-' };
+                             return { keyword: params.term || '', page: params.page || 1  };//type : cek_spend_for_coa
                         }),
                         pagination: { more: response.data?.next_page_url !== null }
                     };
