@@ -163,8 +163,8 @@ class BillXeroController extends Controller
                     'data' => []
                 ], 200);
             }
-            $pattern = $directory . '/*_' . $billId . '.webp';
-            $matchedFiles = glob($pattern);
+            //$pattern = $directory . '/*_' . $billId . '.webp';
+            $matchedFiles = glob($directory . '/*_' . $billId . '.{webp,pdf}', GLOB_BRACE);
 
             $images = [];
 
@@ -235,95 +235,84 @@ class BillXeroController extends Controller
 
     public function uploadMultiple(Request $request)
     {
-        // 1. Validasi Input Gambar (Pastikan 'file' divalidasi sebagai array)
         $validator = Validator::make($request->all(), [
             'file' => 'required|array',
-            'file.*' => 'required|image|mimes:jpeg,png,jpg,webp|max:10240',
+            'file.*' => 'required|file|mimes:jpeg,png,jpg,webp,pdf|max:10240',
             'bill_id' => 'required|integer|exists:p_bills,id'
         ]);
 
         if ($validator->fails()) {
-            return response()->json([
-                'error' => $validator->errors()->first()
-            ], 400);
+            return response()->json(['error' => $validator->errors()->first()], 400);
         }
 
-
         try {
-            $files = $request->file('file'); // Ini sekarang adalah ARRAY dari file
+            $files = $request->file('file');
             $invoiceId = $request->input('bill_id');
 
-            // 2. Siapkan Path
             $destinationPath = public_path('uploads/images/purchase_bill');
             if (!file_exists($destinationPath)) {
                 mkdir($destinationPath, 0755, true);
             }
 
+            // Ambil bill sekali saja, bukan di dalam loop
+            $bill = $this->repo->whereData(['id' => $invoiceId])->first();
+            $safeRef = preg_replace('/[^A-Za-z0-9\-]+/', '-', (string) $bill->reference);
+
             $uploadedFilesData = [];
 
-            // 3. LOOPING UNTUK SETIAP FILE GAMBAR
-            foreach ($files as $index => $file) {
+            foreach ($files as $file) {
+                $isPdf = strtolower($file->getClientOriginalExtension()) === 'pdf'
+                    || $file->getMimeType() === 'application/pdf';
 
-                $img = Image::make($file->getRealPath());
+                if ($isPdf) {
+                    // PDF disimpan apa adanya (tidak bisa dikompres seperti gambar)
+                    $filename = $safeRef . '_' . uniqid() . '_' . $invoiceId . '.pdf';
+                    $file->move($destinationPath, $filename);
+                } else {
+                    $img = Image::make($file->getRealPath());
 
-                // Resize jika resolusi terlalu besar
-                if ($img->width() > 1200) {
-                    $img->resize(1200, null, function ($constraint) {
-                        $constraint->aspectRatio();
-                        $constraint->upsize();
-                    });
-                }
+                    if ($img->width() > 1200) {
+                        $img->resize(1200, null, function ($constraint) {
+                            $constraint->aspectRatio();
+                            $constraint->upsize();
+                        });
+                    }
 
-                $quality = 90;
-                $targetSize = 90 * 1024; // 90 KB
-
-                // Encode awal
-                $encodedData = $img->encode('webp', $quality);
-
-                // Looping kompresi untuk target 90KB
-                while (strlen($encodedData) > $targetSize && $quality > 10) {
-                    $quality -= 10;
+                    $quality = 90;
+                    $targetSize = 90 * 1024;
                     $encodedData = $img->encode('webp', $quality);
+
+                    while (strlen($encodedData) > $targetSize && $quality > 10) {
+                        $quality -= 10;
+                        $encodedData = $img->encode('webp', $quality);
+                    }
+
+                    if (strlen($encodedData) > $targetSize) {
+                        $img->resize($img->width() * 0.7, null, function ($constraint) {
+                            $constraint->aspectRatio();
+                        });
+                        $encodedData = $img->encode('webp', 40);
+                    }
+
+                    $filename = $safeRef . '_' . uniqid() . '_' . $invoiceId . '.webp';
+                    file_put_contents($destinationPath . '/' . $filename, $encodedData);
                 }
 
-                // Resolusi darurat jika masih > 90KB
-                if (strlen($encodedData) > $targetSize) {
-                    $img->resize($img->width() * 0.7, null, function ($constraint) {
-                        $constraint->aspectRatio();
-                    });
-                    $encodedData = $img->encode('webp', 40);
-                }
-
-                $invNumber = $this->repo->whereData(['id' => $invoiceId])->first();
-
-                // Penamaan file (Gunakan uniqid agar nama tidak bentrok di dalam loop)
-                $filename = $invNumber->reference . '_' . uniqid() . '_' . $invoiceId . '.webp';
-
-                // Simpan File
-                file_put_contents($destinationPath . '/' . $filename, $encodedData);
-
-                // Hitung ukuran akhir
-                $finalSizeKb = round(filesize($destinationPath . '/' . $filename) / 1024, 2);
-
-                // Simpan data file yang berhasil diproses ke array
                 $uploadedFilesData[] = [
                     'file_name' => $filename,
                     'file_url' => url('uploads/images/purchase_bill/' . $filename),
-                    'final_size' => $finalSizeKb . ' KB'
+                    'final_size' => round(filesize($destinationPath . '/' . $filename) / 1024, 2) . ' KB',
                 ];
             }
 
-            // Kembalikan Response Berisi Array Data Gambar
             return response()->json([
                 'success' => true,
-                'message' => 'Semua gambar berhasil diupload.',
+                'message' => 'Semua bukti berhasil diupload.',
                 'data' => $uploadedFilesData
             ], 200);
 
         } catch (\Exception $e) {
-            return response()->json([
-                'error' => 'Gagal memproses gambar: ' . $e->getMessage()
-            ], 500);
+            return response()->json(['error' => 'Gagal memproses file: ' . $e->getMessage()], 500);
         }
     }
 

@@ -194,6 +194,20 @@
 }
 
     #rowInitOverlay.show { display: flex; }
+
+    #buktiDropzone .dz-preview.dz-pdf .dz-image {
+    background: #fdecea;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#buktiDropzone .dz-preview.dz-pdf .dz-image::before {
+    content: 'PDF';
+    font-weight: 700;
+    font-size: 28px;
+    color: #d9534f;
+}
+#buktiDropzone .dz-preview.dz-pdf .dz-image img { display: none; }
 </style>
 
 <div class="card shadow mb-5">
@@ -775,13 +789,36 @@ $(document).ready(function () {
     };
 
     /* ── DROPZONE ── */
+
+    function isPdfFile(file) {
+        const name = (file.name || '').toLowerCase();
+        return file.type === 'application/pdf' || name.endsWith('.pdf');
+    }
+
+    function openBuktiPreview(file) {
+        let url = file.url || file.dataURL;
+        if (!url && file instanceof File) url = URL.createObjectURL(file);
+        if (!url) return;
+
+        if (isPdfFile(file)) {
+            window.open(url, '_blank');          // PDF dibuka di tab baru
+        } else {
+            $('#previewImageModalSrc').attr('src', url);
+            $('#previewImageModal').modal('show');
+        }
+    }
+
     let myDropzone;
     let isClearingDropzone = false;
 
     myDropzone = new Dropzone('#buktiDropzone', {
         url: "{{ route('uploadImage-bill') }}",
         autoProcessQueue: false, uploadMultiple: true, parallelUploads: 10,
-        maxFiles: 10, acceptedFiles: 'image/*', addRemoveLinks: true,
+        maxFiles: 10,
+        maxFilesize: 5, // MB, sesuaikan dengan upload_max_filesize PHP
+        acceptedFiles: 'image/*,application/pdf,.pdf',
+        addRemoveLinks: true,
+        dictInvalidFileType: 'Hanya file gambar atau PDF yang diperbolehkan.',
         headers: {
             'Authorization': 'Bearer ' + localStorage.getItem('token'),
             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
@@ -797,9 +834,25 @@ $(document).ready(function () {
                 if (currentBillId) loadDropzoneImages(currentBillId);
             });
 
-            this.on('errormultiple', function () {
+            // Penolakan client-side (tipe/ukuran/jumlah file): xhr undefined, bill belum disimpan.
+            this.on('error', function (file, message, xhr) {
+                if (xhr) return; // error dari server ditangani di errormultiple
+                const msg = (typeof message === 'string') ? message : (message.error || 'File tidak valid.');
+                Swal.fire('File ditolak', escapeHtml(file.name) + ': ' + msg, 'warning');
+                const dz = this;
+                setTimeout(() => dz.removeFile(file), 1500);
+            });
+
+            // Error dari server saat upload: bill sudah tersimpan.
+            this.on('errormultiple', function (files, message, xhr) {
+                if (!xhr) return; // sudah ditangani di event 'error'
                 $('.action-submit').prop('disabled', false);
-                Swal.fire('Peringatan', 'Bill tersimpan, namun gagal mengupload gambar. Simpan bill dulu, lalu edit.', 'warning');
+                let detail = 'Simpan bill dulu, lalu edit.';
+                try {
+                    const r = JSON.parse(xhr.responseText);
+                    detail = r.message || (r.errors ? Object.values(r.errors).flat().join(' ') : detail);
+                } catch (e) {}
+                Swal.fire('Peringatan', 'Bill tersimpan, namun gagal mengupload bukti. ' + detail, 'warning');
             });
 
             this.on('removedfile', function (file) {
@@ -809,17 +862,17 @@ $(document).ready(function () {
                         url: "{{ route('remove-image-bill') }}", type: 'POST',
                         data: { file_name: file.name },
                         headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token'), 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
-                        error: () => Swal.fire('Gagal!', 'Gambar gagal dihapus dari server.', 'error')
+                        error: () => Swal.fire('Gagal!', 'File gagal dihapus dari server.', 'error')
                     });
                 }
             });
 
             this.on('addedfile', function (file) {
+                if (isPdfFile(file)) $(file.previewElement).addClass('dz-pdf');
                 file.previewElement.addEventListener('click', function (e) {
+                    if ($(e.target).is('.dz-remove, a')) return; // jangan ganggu link "Remove file"
                     e.stopPropagation(); e.preventDefault();
-                    let imageUrl = file.url || file.dataURL;
-                    if (!imageUrl && file.status === Dropzone.ADDED) imageUrl = URL.createObjectURL(file);
-                    if (imageUrl) { $('#previewImageModalSrc').attr('src', imageUrl); $('#previewImageModal').modal('show'); }
+                    openBuktiPreview(file);
                 });
             });
         }
@@ -834,9 +887,13 @@ $(document).ready(function () {
                 if (response.data.success && response.data.data.length > 0) {
                     $('#dropzone-container').show();
                     $.each(response.data.data, function (key, value) {
-                        const mockFile = { name: value.name, size: value.size, accepted: true, status: Dropzone.ADDED, url: value.url, isFromServer: true };
+                        const mockFile = {
+                            name: value.name, size: value.size, accepted: true,
+                            status: Dropzone.ADDED, url: value.url, isFromServer: true,
+                            type: /\.pdf$/i.test(value.name) ? 'application/pdf' : 'image/*'
+                        };
                         myDropzone.emit('addedfile', mockFile);
-                        myDropzone.emit('thumbnail', mockFile, value.url);
+                        if (!isPdfFile(mockFile)) myDropzone.emit('thumbnail', mockFile, value.url);
                         myDropzone.emit('complete', mockFile);
                         myDropzone.files.push(mockFile);
                     });
