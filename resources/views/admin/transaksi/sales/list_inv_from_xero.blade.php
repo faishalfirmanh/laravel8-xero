@@ -891,12 +891,24 @@
     background: #fff;
 }
 
+.item-opt-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+}
+.btn-copy-item-option {
+    flex-shrink: 0;
+    padding: 2px 10px !important;
+    font-size: 11px !important;
+    line-height: 1.5 !important;
+}
 .select2-results__option--highlighted .item-opt-name,
 .select2-results__option--highlighted .item-opt-desc,
 .select2-results__option--highlighted .item-opt-price { color: #fff; }
 .select2-results__option--highlighted .item-opt-code  { color: #fff; background: transparent; border-color: rgba(255,255,255,.7); }
 .select2-results__option--highlighted .btn-edit-item-option { color: #1ab394; border-color: #fff; }
-
+.select2-results__option--highlighted .btn-copy-item-option { border-color: #fff; }
 /* Mobile: tombol Edit lebih mudah disentuh */
 @media (max-width: 576px) {
     .select2-dropdown.item-dropdown { min-width: 0; width: calc(100vw - 24px) !important; }
@@ -904,6 +916,7 @@
     .btn-edit-item-option { padding: 6px 12px !important; font-size: 12px !important; }
     .item-opt-name { font-size: 13px; }
     .item-opt-desc { white-space: normal; -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; }
+    .btn-copy-item-option { padding: 6px 12px !important; font-size: 12px !important; }
 }
 
 .swal2-container { z-index: 20000 !important; }
@@ -4526,10 +4539,32 @@ function initRowSelect2($row) {
                             <div class="item-opt-name">${esc(d.text)}</div>
                             <div class="item-opt-desc">${esc(d.penjelasan || '')}</div>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-primary btn-edit-item-option">Edit</button>
+                        <div class="item-opt-actions">
+                            <button type="button" class="btn btn-sm btn-warning btn-copy-item-option">Copy</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary btn-edit-item-option">Edit</button>
+                        </div>
                     </div>`);
 
             // Bind langsung ke tombol supaya event TIDAK sampai ke handler select option Select2
+            $el.find('.btn-copy-item-option')
+            .on('mousedown mouseup', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            })
+            .on('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                const $btn = $(this);
+                copyItemText(d.text)
+                    .then(function () {
+                        $btn.text('Tersalin ✓');
+                        setTimeout(function () { $btn.text('Copy'); }, 1200);
+                    })
+                    .catch(function () {
+                        $btn.text('Gagal');
+                        setTimeout(function () { $btn.text('Copy'); }, 1200);
+                    });
+            });
             $el.find('.btn-edit-item-option')
                 .on('mousedown mouseup', function (e) {
                     e.preventDefault();
@@ -4744,6 +4779,33 @@ function openEditItemMaster(id, $row) {
 }
 
 // Escape HTML agar aman dipakai di templateResult
+
+// Copy teks ke clipboard (fallback untuk http / browser lama, tetap di dalam modal agar fokus tidak direbut)
+function copyItemText(text) {
+    text = String(text ?? '');
+
+    if (navigator.clipboard && window.isSecureContext) {
+        return navigator.clipboard.writeText(text);
+    }
+
+    return new Promise(function (resolve, reject) {
+        const $holder = $('#modalCreateHotel');
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+        $holder.append(ta);
+        ta.focus();
+        ta.select();
+        try {
+            document.execCommand('copy') ? resolve() : reject(new Error('copy gagal'));
+        } catch (err) {
+            reject(err);
+        } finally {
+            $holder[0].removeChild(ta);
+        }
+    });
+}
+
 function esc(s) {
     return $('<div>').text(s ?? '').html();
 }

@@ -82,6 +82,13 @@
     font-size: 0.875rem !important;
 }
 
+/* Dropdown pencarian jamaah: batasi tinggi supaya bisa di-scroll */
+.select2-jamaah-dropdown .select2-results > .select2-results__options {
+    max-height: 260px !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;   /* scroll list tidak ikut menggulung modal */
+}
+
 .kota-badge { font-weight: 600; font-size: 0.8em; }
 .kota-madinah { color: #198754; }  /* hijau */
 .kota-makkah  { color: #b8860b; }  /* emas */
@@ -1497,6 +1504,7 @@ function initJamaahSelect2() {
         theme: 'bootstrap4',
         width: '100%',
         dropdownParent: $('#modalAddJamaah'),
+        dropdownCssClass: 'select2-jamaah-dropdown',
         placeholder: 'Ketik nama atau NIK jamaah...',
         allowClear: true,
         minimumInputLength: 3,
@@ -1504,13 +1512,17 @@ function initJamaahSelect2() {
             inputTooShort: () => 'Ketik minimal 3 huruf / angka...',
             searching    : () => 'Mencari...',
             noResults    : () => 'Jamaah tidak ditemukan',
+            loadingMore  : () => 'Memuat data lainnya...',
         },
         ajax: {
             url: jamaahRoutes.select2_alhid,
             dataType: 'json',
             delay: 400,
             cache: false,
-            data: params => ({ keyword: params.term || '' }),
+            data: params => ({
+                keyword: params.term || '',
+                page   : params.page || 1,
+            }),
             // Select2 memakai transport custom agar header Authorization ikut terkirim
             transport: function (params, success, failure) {
                 const req = $.ajax({
@@ -1523,7 +1535,16 @@ function initJamaahSelect2() {
                 req.fail(failure);
                 return req;
             },
-            processResults: response => ({ results: response.data.results || [] }),
+            processResults: function (response, params) {
+                params.page = params.page || 1;
+                const d = response.data || {};
+                return {
+                    results: d.results || [],
+                    pagination: {
+                        more: !!(d.pagination && d.pagination.more),
+                    },
+                };
+            },
         },
     });
 }

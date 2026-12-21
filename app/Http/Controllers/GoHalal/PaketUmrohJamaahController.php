@@ -42,29 +42,40 @@ class PaketUmrohJamaahController extends Controller
         return $this->autoResponse(['results' => $results]);
     }
 
-    public function jamaahSelect2Alhid(Request $request)
-    {
-        $keyword = trim((string) $request->input('keyword', ''));
+   public function jamaahSelect2Alhid(Request $request)
+{
+    $keyword = trim((string) $request->input('keyword', ''));
+    $page    = max(1, (int) $request->input('page', 1));
+    $perPage = 20;
 
-        $results = DataJamaah::query()
-            ->select('id_jamaah', 'nama_jamaah', 'no_ktp')
-            ->when($keyword !== '', function ($q) use ($keyword) {
-                $q->where(function ($w) use ($keyword) {
-                    $w->where('nama_jamaah', 'like', '%' . $keyword . '%')
-                        ->orWhere('no_ktp', 'like', '%' . $keyword . '%');
-                });
-            })
-            ->orderBy('nama_jamaah')
-            ->limit(20)
-            ->get()
-            ->map(fn($j) => [
-                'id' => $j->id_jamaah,
-                'text' => $j->nama_jamaah . ' (' . $j->no_ktp . ')',
-            ]);
+    $rows = DataJamaah::query()
+        ->select('id_jamaah', 'nama_jamaah', 'no_ktp')
+        ->when($keyword !== '', function ($q) use ($keyword) {
+            $q->where(function ($w) use ($keyword) {
+                $w->where('nama_jamaah', 'like', '%' . $keyword . '%')
+                    ->orWhere('no_ktp', 'like', '%' . $keyword . '%');
+            });
+        })
+        ->orderBy('nama_jamaah')
+        ->orderBy('id_jamaah')                  // urutan stabil antar halaman
+        ->offset(($page - 1) * $perPage)
+        ->limit($perPage + 1)                   // ambil 1 lebih untuk cek masih ada data atau tidak
+        ->get();
 
-        return $this->autoResponse(['results' => $results]);
-    }
+    $more = $rows->count() > $perPage;
 
+    $results = $rows->take($perPage)->map(function ($j) {
+        return [
+            'id'   => $j->id_jamaah,
+            'text' => $j->nama_jamaah . ' (' . $j->no_ktp . ')',
+        ];
+    })->values();
+
+    return $this->autoResponse([
+        'results'    => $results,
+        'pagination' => ['more' => $more],
+    ]);
+}
 
     public function pindah(Request $request, $id, $rowId)
     {
