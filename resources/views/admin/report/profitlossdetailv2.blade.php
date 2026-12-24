@@ -34,6 +34,15 @@
 <div class="detail-header">
     <h2 id="detailCoaName">&nbsp;</h2>
     <div class="period" id="detailPeriod">&nbsp;</div>
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+        <div>
+            <h2 id="detailCoaName">&nbsp;</h2>
+            <div class="period" id="detailPeriod">&nbsp;</div>
+        </div>
+        <button type="button" id="btnExportExcel" class="btn btn-success btn-sm" disabled>
+            <i class="fa fa-file-excel-o"></i> Export Excel
+        </button>
+    </div>
     <div id="filterTrack"></div>
 </div>
 
@@ -63,6 +72,7 @@
 @endsection
 
 @push('scripts')
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 $(function () {
     var account   = @json($account);
@@ -157,6 +167,8 @@ $(function () {
             moment(data.period.date_start).format('D MMM YYYY') + ' – ' +
             moment(data.period.date_end).format('D MMM YYYY')
         );
+        lastData = data;
+        $('#btnExportExcel').prop('disabled', false);
 
         renderFilterBadges(data.filters);
 
@@ -189,6 +201,71 @@ $(function () {
         $('#detailTotal').attr('class', 'amt').text(formatAmt(data.total));
         $('#detailTable').show();
     }
+
+        function exportExcel() {
+        if (!lastData) return;
+
+        var period = moment(lastData.period.date_start).format('D MMM YYYY') + ' - ' +
+                     moment(lastData.period.date_end).format('D MMM YYYY');
+
+        var rows = [
+            [lastData.coa.name],
+            ['Periode: ' + period]
+        ];
+
+        // Filter aktif ikut ditulis di atas tabel
+        var f = lastData.filters || {};
+        $.each([
+            ['Nama Paket (item)',     f.nama_paket,          'nama_paket'],
+            ['Divisi',                f.tracking_divisi,     'item_name_category'],
+            ['Nama Paket (tracking)', f.tracking_paket_name, 'item_name_category']
+        ], function (_, g) {
+            if (!g[1] || !g[1].length) return;
+            rows.push([g[0] + ': ' + $.map(g[1], function (o) { return o[g[2]]; }).join(', ')]);
+        });
+
+        rows.push([]);
+        rows.push(['Tanggal', 'Referensi', 'Sumber', 'Keterangan', 'Dibuat oleh', 'Nominal']);
+
+        var firstDataRow = rows.length;
+
+        $.each(lastData.transactions, function (i, t) {
+            rows.push([
+                moment(t.date).format('D MMM YYYY'),
+                t.reference || '',
+                t.source || '',
+                t.description || '',
+                t.created_by || '-',
+                parseFloat(t.nominal) || 0
+            ]);
+        });
+
+        rows.push(['Total', '', '', '', '', parseFloat(lastData.total) || 0]);
+
+        var ws = XLSX.utils.aoa_to_sheet(rows);
+
+        // Format angka kolom Nominal (kolom F), tetap bertipe number
+        for (var r = firstDataRow; r < rows.length; r++) {
+            var cell = ws[XLSX.utils.encode_cell({ r: r, c: 5 })];
+            if (cell) cell.z = '#,##0.00;(#,##0.00)';
+        }
+
+          var count = lastData.transactions.length;
+        if (count) {
+            var totalCell = ws[XLSX.utils.encode_cell({ r: rows.length - 1, c: 5 })];
+            totalCell.f = 'SUM(F' + (firstDataRow + 1) + ':F' + (firstDataRow + count) + ')';
+        }
+
+        ws['!cols'] = [{ wch: 14 }, { wch: 22 }, { wch: 16 }, { wch: 50 }, { wch: 20 }, { wch: 18 }];
+
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Detail');
+
+        var safeName = String(lastData.coa.name).replace(/[\\\/:*?"<>|]+/g, '-');
+        XLSX.writeFile(wb, 'Detail ' + safeName + ' ' + dateStart + ' sd ' + dateEnd + '.xlsx');
+    }
+
+    $('#btnExportExcel').on('click', exportExcel);
 
     ajaxRequest(apiUrl, 'GET', getFilterParams(), localStorage.getItem('token'))
         .then(function (response) {

@@ -1676,14 +1676,14 @@ $('#btnResetFilterDate').on('click', function () {
                 dataType: 'json',
                 delay: 250,
                 data: function(params) {
-                    return { keyword: params.term || '', page: params.page || 1 , type : cek_spend_for_coa };
+                    return { keyword: params.term || '', page: params.page || 1  };
                 },
                 processResults: function(response, params) {
                     params.page = params.page || 1;
                     return {
                         results: $.map(response.data?.data || [], function(item) {
-                             return { keyword: params.term || '', page: params.page || 1  };//type : cek_spend_for_coa
-                        }),
+    return { id: item.id, text: item.name, account_type: item.account_type || '-' };
+}),
                         pagination: { more: response.data?.next_page_url !== null }
                     };
                 },
