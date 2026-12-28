@@ -2176,6 +2176,86 @@ class InvXeroController extends Controller
 
     }
 
+    /**
+     * Salinan storePayment khusus payment gateway, dipanggil dari command.
+     * Jangan dibuatkan route. Kalau gagal, melempar exception.
+     */
+    public function storePaymentGateway(int $invoiceId, int $bankId, int $amount, string $reference, string $date, $user)
+    {
+        return DB::transaction(function () use ($invoiceId, $bankId, $amount, $reference, $date, $user) {
+            $cekData = $this->repo->whereData(['id' => $invoiceId])->lockForUpdate()->first();
+
+            if (!$cekData) {
+                throw new \RuntimeException('Invoice tidak ditemukan.');
+            }
+            if (!in_array($cekData->status, ['AUTHORISED', 'PAID'], true)) {
+                throw new \RuntimeException('Status invoice tidak bisa dibayar: ' . $cekData->status);
+            }
+            if (strtoupper((string) $cekData->code_curr) !== 'IDR') {
+                throw new \RuntimeException('Payment gateway hanya untuk invoice IDR.');
+            }
+            if ($amount < 1) {
+                throw new \RuntimeException('Nominal tidak valid.');
+            }
+
+            $paidFinal = $cekData->invoice_amount + $amount;
+
+            $invP = $this->repo->CreateOrUpdate([
+                'invoice_amount' => $paidFinal,
+                'less_nominal' => max(0, $cekData->invoice_total - $paidFinal),
+            ], $invoiceId);
+
+            $saveP = $this->repo_trans_bank->CreateOrUpdate([
+                'uuid_bank' => $bankId,
+                'nominal_receive' => $amount,
+                'nominal_spend' => 0,
+                'nominal_transfer' => 0,
+                'reference_detail' => $reference,
+                'date_transaction' => $date,
+                'parent_inv_id' => $invoiceId,
+                'id_parent_invoice' => $invoiceId,
+                'total_base_receive' => ceil($amount * $cekData->nominal_currency),
+                'nominal_currency' => $invP->nominal_currency,
+                'created_by' => $user->id,
+            ], null);
+
+            $this->_recalcBankSummary($bankId);
+
+            if ($invP->invoice_amount >= $invP->invoice_total) {
+                $this->repo->CreateOrUpdate(['status' => 'PAID'], $invoiceId);
+            }
+
+            if ($invP->invoice_amount > $invP->invoice_total) {
+                $over = $this->repo_over->whereData(['invoice_id' => $invP->id])->first();
+                $total = $this->repo_over->getRemainingBalance($invP);
+
+                if ($over) {
+                    $this->repo_over->CreateOrUpdate(['nominal_overpayment' => $total], $over->id);
+                } else {
+                    $this->repo_over->CreateOrUpdate([
+                        'nominal_overpayment' => $total,
+                        'invoice_id' => $invoiceId,
+                        'trans_bank_id' => $saveP->id,
+                        'jamaah_contact_id' => $invP->contact_id,
+                        'bank_id' => $bankId,
+                    ], null);
+                }
+            }
+
+            $this->service_global->saveLogHistory(
+                $user->id,
+                $user->name . ' membuat pembayaran invoice ' . $invP->invoice_number
+                . ' sebesar ' . $amount . ' pada bank ' . $saveP->name_bank . ' (payment gateway)',
+                'payment-gateway',
+                '127.0.0.1',
+                $invP->id,
+                null
+            );
+
+            return $saveP;
+        });
+    }
+
     private function _num($value, int $scale = 4): string
     {
         return number_format((float) $value, $scale, '.', '');

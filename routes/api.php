@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\PaymentKabarController;
 use App\Http\Controllers\GoHalal\PaketUmrohController;
 use App\Http\Controllers\GoHalal\PaketUmrohJamaahController;
 use App\Http\Controllers\MasterData\BrandingThemeController;
@@ -119,7 +120,7 @@ Route::get('branding-theme/travel/{id}', [BrandingThemeController::class, 'trave
 Route::post('/extract-text', [ImageController::class, 'extractText']);
 
 
-
+Route::post('pembayaran/kabar', PaymentKabarController::class);
 Route::get('get-va-jamaah', [InvoiceXeroLocalController::class, 'getVa'])->name('get-va');
 Route::get('get-jamaah-alhid/{idjamaah}', [JamaahAlhidController::class, 'getById'])->name('get-jamaah-alhid');//used ambil id jamaah dari alhid
 Route::post('save-jamaah-alhidglobal', [DataApiJamaahController::class, 'storeGlobal']);//used

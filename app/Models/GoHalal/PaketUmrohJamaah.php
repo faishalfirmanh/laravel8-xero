@@ -20,6 +20,8 @@ class PaketUmrohJamaah extends Model
         'kode_booking',
         'tanggal_booked',
         'source',
+        'status_bayar',//UNTUK otomatis pembayaran by sistem, Paket LEGACY adalah paket yang punya booking tanpa data pembayaran
+        'paid_at'//UNTUK otomatis pembayaran by sistem
     ];
 
     protected $casts = [

@@ -4,8 +4,10 @@ namespace App\Models\GoHalal;
 
 use App\Models\MasterData\TravelName;
 use App\Models\User;
+use DB;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Log;
 
 class PaketUmroh extends Model
 {
@@ -43,6 +45,7 @@ class PaketUmroh extends Model
         'tgl_kedatangan'
     ];
 
+    const STATUS_ISI_KURSI = ['LUNAS', 'LEGACY'];
     protected $appends = [
         'name_created_user',
         'selisih'
@@ -65,10 +68,20 @@ class PaketUmroh extends Model
         return $this->getUserCreated->name ?? '';
     }
 
+    public function kursiLunas(): int
+    {
+        return (int) DB::table('paket_umroh_jamaahs')
+            ->where('paket_umroh_id', $this->id)
+            ->where('status_bayar', 'LUNAS')
+            ->sum('jumlah_jamaah');
+    }
     public function getSelisihAttribute()
     {
-        return abs($this->Jamaahs->sum('jumlah_jamaah') - $this->filled_slot);
+        $isi = $this->jamaahs->whereIn('status_bayar', self::STATUS_ISI_KURSI)->sum('jumlah_jamaah');
+
+        return abs($isi - $this->filled_slot);
     }
+
 
     public function getUserCreated()
     {
@@ -96,11 +109,56 @@ class PaketUmroh extends Model
      */
     public function syncSlot(): void
     {
-        $filled = (int) $this->jamaahs()->sum('jumlah_jamaah');
+        $filled = (int) $this->jamaahs()
+            ->whereIn('status_bayar', self::STATUS_ISI_KURSI)
+            ->sum('jumlah_jamaah');
 
-        $this->update([
-            'filled_slot' => $filled,
-            'available_slot' => $this->max_slot - $filled,
-        ]);
+        $this->update(['filled_slot' => $filled]);
+        $this->refresh(); // ambil available_slot dari MySQL
+    }
+
+    public static function recalcFilled(int $paketId): ?int
+    {
+        return DB::transaction(function () use ($paketId) {
+            $paket = self::lockForUpdate()->find($paketId);
+            if (!$paket) {
+                return null;
+            }
+            $paket->syncSlot();
+
+            return (int) $paket->filled_slot;
+        });
+    }
+
+    // app/Models/GoHalal/PaketUmroh.php
+    public static function recalcFilledOld(int $paketId): ?int
+    {
+        return DB::transaction(function () use ($paketId) {
+            // Jangan timpa paket yang masih punya data LEGACY, sampai keputusan diambil
+            $legacy = DB::table('paket_umroh_jamaahs')
+                ->where('paket_umroh_id', $paketId)
+                ->where('status_bayar', 'LEGACY')
+                ->exists();
+
+            if ($legacy) {
+                Log::warning('[Kursi] recalc dilewati, paket punya booking LEGACY', ['paket_id' => $paketId]);
+                return null;
+            }
+
+            // Kunci paket. KursiService juga mengunci baris ini, jadi keduanya berurutan
+            DB::select('SELECT id FROM paket_umrohs WHERE id = ? FOR UPDATE', [$paketId]);
+
+            $row = DB::selectOne(
+                "SELECT COALESCE(SUM(jumlah_jamaah), 0) AS total
+               FROM paket_umroh_jamaahs
+              WHERE paket_umroh_id = ? AND status_bayar = 'LUNAS'",
+                [$paketId]
+            );
+
+            $total = (int) $row->total;
+            DB::table('paket_umrohs')->where('id', $paketId)->update(['filled_slot' => $total]);
+
+            return $total;
+        });
     }
 }

@@ -51,6 +51,7 @@ return [
         'basic_pass' => env('HALAL_BASIC_PASS'),
         'ca_bundle' => env('HALAL_CA_BUNDLE'),
         'callback_token' => env('HALALGO_CALLBACK_TOKEN'),
+        'placeholder_jamaah_id' => env('HALAL_PLACEHOLDER_JAMAAH_ID'),
     ],
 
     'public_middleware_key' => env('KEY_PUBLIC_MIDDLEWARE')

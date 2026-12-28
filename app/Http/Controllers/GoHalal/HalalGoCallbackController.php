@@ -7,6 +7,7 @@ use App\Models\DataJamaah;
 use App\Models\GoHalal\PaketUmroh;
 use App\Models\GoHalal\PaketUmrohJamaah;
 use App\Models\MasterData\DataJamaahXero;
+use App\Services\Paket\KursiBookingService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,66 @@ class HalalGoCallbackController extends Controller
 {
     use ApiResponse;
 
+
+    public function bookingNew(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'kode_paket' => 'required|string|max:100',
+            'kode_booking' => 'required|string|max:100',
+            'total_seat' => 'required|integer|min:1',
+            'tanggal_booked' => 'required|date_format:Y-m-d',
+        ]);
+
+        if ($validator->fails()) {
+            Log::warning('[HalalGoCallback] validasi gagal', [
+                'error' => $validator->errors()->first(),
+                'body' => $request->all(),
+            ]);
+
+            return $this->error($validator->errors()->first(), 400);
+        }
+
+        $kodePaket = (string) $request->kode_paket;
+        $kodeBooking = (string) $request->kode_booking;
+        $totalSeat = (int) $request->total_seat;
+
+        if (!PaketUmroh::where('random_uuid_paket', $kodePaket)->exists()) {
+            Log::warning('[HalalGoCallback] paket tidak ditemukan', ['kode_paket' => $kodePaket]);
+
+            return $this->error('Paket tidak ditemukan', 404);
+        }
+
+        try {
+            $hasil = app(KursiBookingService::class)->simpan(
+                $kodePaket,
+                $kodeBooking,
+                $totalSeat,
+                $request->tanggal_booked
+            );
+        } catch (\Throwable $e) {
+            Log::error('[HalalGoCallback] booking: ' . $e->getMessage(), [
+                'kode_paket' => $kodePaket,
+                'kode_booking' => $kodeBooking,
+            ]);
+
+            return $this->error('Terjadi kesalahan saat menyimpan booking', 500);
+        }
+
+        // Booking Halal Go sudah final di sisi mereka, jadi tetap diterima walau melebihi slot.
+        if ($hasil['available_slot'] < 0) {
+            Log::warning('[HalalGoCallback] overbook', $hasil + ['kode_paket' => $kodePaket]);
+        }
+
+        return $this->success([
+            'kode_paket' => $kodePaket,
+            'kode_booking' => $kodeBooking,
+            'total_seat' => $totalSeat,
+            'created' => $hasil['created'],
+            'max_slot' => $hasil['max_slot'],
+            'filled_slot' => $hasil['filled_slot'],
+            'available_slot' => $hasil['available_slot'],
+        ], $hasil['created'] ? 'Booking berhasil disimpan' : 'Booking berhasil diperbarui', 201);
+    }
     // POST /api/mitra/halalgo/callback-booking
     public function booking(Request $request)
     {
@@ -91,6 +152,8 @@ class HalalGoCallbackController extends Controller
                 'jumlah_jamaah' => $totalSeat,
                 'tanggal_booked' => $request->tanggal_booked,
                 'source' => 'halalgo',
+                'status_bayar' => 'LUNAS',
+                'paid_at' => now(),
             ];
 
             $jamaah_for_go = DataJamaah::firstOrCreate(
@@ -111,12 +174,17 @@ class HalalGoCallbackController extends Controller
 
             $paket->syncSlot();
 
+            //$terdampak = array_unique(array_filter([(int) $paket->id, (int) $oldPaketId]));
             // Booking pindah paket di sisi Halal Go -> paket lama ikut dihitung ulang
             if ($oldPaketId && $oldPaketId !== (int) $paket->id && $pakets->has($oldPaketId)) {
                 $pakets->get($oldPaketId)->syncSlot();
             }
-
             DB::commit();
+            // foreach ($terdampak as $id) {
+            //     PaketUmroh::recalcFilled($id);
+            // }
+
+            // $paket->refresh();
         } catch (\Throwable $e) {
             DB::rollBack();
             Log::error('[HalalGoCallback] booking: ' . $e->getMessage(), [
