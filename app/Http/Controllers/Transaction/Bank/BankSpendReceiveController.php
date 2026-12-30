@@ -39,6 +39,12 @@ class BankSpendReceiveController extends Controller
     //
     protected $repo, $repo_detail, $service_global, $repo_all_trans, $repo_trans_all_bank, $repo_transfer_bank;
     protected $repo_bank_p_trans, $repo_bank_d_trans, $repo_bank_summary;
+
+    const TYPE_PARENT_COLUMNS = [
+        'bank' => 'id_parent_bank',
+        'invoice' => 'id_parent_invoice',
+        'bills' => 'id_parent_bill',
+    ];
     use ConfigRefreshXero;
     use ApiResponse;
     public function __construct(
@@ -451,7 +457,7 @@ class BankSpendReceiveController extends Controller
         return $this->autoResponse($data);
     }
 
-     public function getAllPaginateDetail(Request $request)
+    public function getAllPaginateDetail(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'page' => 'required|integer',
@@ -462,13 +468,18 @@ class BankSpendReceiveController extends Controller
             'date_start' => 'nullable|date',
             'date_end' => 'nullable|date|after_or_equal:date_start',
             'user_id' => 'nullable|integer',
+            'type' => 'nullable|string|in:all,bank,invoice,bills',
         ]);
 
         if ($validator->fails()) {
             return $this->error($validator->errors(), 404);
         }
 
-        $where = function ($q) use ($request) {
+        // null = tampilkan semua tipe
+        $type = $request->input('type') ?: 'all';
+        $parentColumn = self::TYPE_PARENT_COLUMNS[$type] ?? null;
+
+        $where = function ($q) use ($request, $parentColumn) {
             $q->where('uuid_bank', $request->bank_id_xero)
                 ->when($request->date_start, function ($q, $v) {
                     $q->whereDate('date_transaction', '>=', $v);
@@ -478,6 +489,9 @@ class BankSpendReceiveController extends Controller
                 })
                 ->when($request->filled('user_id'), function ($q) use ($request) {
                     $q->where('created_by', $request->user_id);
+                })
+                ->when($parentColumn !== null, function ($q) use ($parentColumn) {
+                    $q->whereNotNull($parentColumn);
                 });
         };
         $whereNull = [];

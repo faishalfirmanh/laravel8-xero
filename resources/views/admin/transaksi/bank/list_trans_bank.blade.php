@@ -291,6 +291,15 @@
 
     <form id="formFilterDate" class="px-3 pt-3 pb-0 d-flex flex-wrap align-items-end justify-content-end" style="gap:10px;">
         <div>
+            <label class="mb-1 small font-weight-bold">Tipe</label>
+            <select id="filter_type" class="form-control form-control-sm" style="width:150px;">
+                <option value="all">Semua</option>
+                <option value="bank">Bank</option>
+                <option value="invoice">Invoice</option>
+                <option value="bills">Bills</option>
+            </select>
+        </div>
+        <div>
             <label class="mb-1 small font-weight-bold">User</label>
             <select id="filter_user" class="form-control form-control-sm" style="width:220px;">
                 <option value=""></option>
@@ -923,7 +932,8 @@ $(document).ready(function() {
                 'bank_id_xero' : lastSegment,
                 'date_start'   : $('#filter_date_start').val() || '',
                 'date_end'     : $('#filter_date_end').val() || '',
-                'user_id'      : $('#filter_user').val() || ''
+                'user_id'      : $('#filter_user').val() || '',
+                'type'         : $('#filter_type').val() || 'all'
             }
         );
     }
