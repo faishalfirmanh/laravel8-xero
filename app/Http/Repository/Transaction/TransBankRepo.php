@@ -57,6 +57,19 @@ class TransBankRepo extends BaseRepository
 
         return $query;
     }
+
+    /**
+     * Pindahkan item_id_for_payment dari item lama ke item baru (null = lepas item).
+     * Return jumlah baris yang berubah. Exception dilempar jika gagal,
+     * sehingga transaksi di storeParent ikut di-rollback.
+     */
+    public function updateItemForPayment(int $invoiceId, int $oldItemId, ?int $newItemId): int
+    {
+        return $this->model
+            ->where('id_parent_invoice', $invoiceId)
+            ->where('item_id_for_payment', $oldItemId)
+            ->update(['item_id_for_payment' => $newItemId]);
+    }
     /**
      * Get kas harian dengan pagination (tanpa keyword)
      * Default: hari ini, is_spend=1, trans_transfer_bank_id IS NULL

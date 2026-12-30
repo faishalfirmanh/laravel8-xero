@@ -6,257 +6,259 @@
     <title>{{ $title }}</title>
 
     <style>
-        @page {
-            margin: 28px 36px;
-        }
+    @page {
+        margin: 28px 36px;
+    }
 
-        body {
-            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            color: #1a1a1a;
-            font-size: 11px;
-            line-height: 1.4;
-        }
+    body {
+        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        color: #1a1a1a;
+        font-size: 12px;
+        line-height: 1.4;
+    }
 
-        .text-right {
-            text-align: right;
-        }
+    .text-right {
+        text-align: right;
+    }
 
-        .text-center {
-            text-align: center;
-        }
+    .text-center {
+        text-align: center;
+    }
 
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
 
-        /* ===== HEADER ===== */
+    /* ===== HEADER ===== */
 
-        .header-table td {
-            vertical-align: top;
-        }
+    .header-table td {
+        vertical-align: top;
+    }
 
-        .invoice-title {
-            font-size: 30px;
-            font-weight: bold;
-            color: #1a1a1a;
-            margin: 0 0 22px 0;
-        }
+    .invoice-title {
+        font-size: 30px;
+        font-weight: bold;
+        color: #1a1a1a;
+        margin: 0 0 22px 0;
+    }
 
-        .bill-to-name {
-            font-size: 12px;
-            font-weight: bold;
-            color: #1a1a1a;
-        }
+    .bill-to-name {
+        font-size: 13px;
+        font-weight: bold;
+        color: #1a1a1a;
+    }
 
-        .meta-label {
-            font-size: 10px;
-            font-weight: bold;
-            color: #333;
-            padding-top: 6px;
-        }
+    .meta-label {
+        font-size: 11px;
+        font-weight: bold;
+        color: #333;
+        padding-top: 6px;
+    }
 
-        .meta-value {
-            font-size: 11px;
-            color: #1a1a1a;
-            padding-bottom: 1px;
-        }
+    .meta-value {
+        font-size: 12px;
+        color: #1a1a1a;
+        padding-bottom: 1px;
+    }
 
-        .company-logo {
-            max-width: 90px;
-            height: auto;
-            margin-bottom: 8px;
-        }
+    .company-logo {
+        max-width: 90px;
+        height: auto;
+        margin-bottom: 8px;
+    }
 
-        .company-info {
-            font-size: 11px;
-            color: #1a1a1a;
-            text-align: right;
-            line-height: 1.5;
-        }
+    .company-info {
+        font-size: 12px;
+        color: #1a1a1a;
+        text-align: right;
+        line-height: 1.5;
+    }
 
-        /* ===== TABEL ITEM / RIWAYAT BAYAR ===== */
+    /* ===== TABEL ITEM / RIWAYAT BAYAR ===== */
 
-        .data-table {
-            margin-top: 25px;
-            margin-bottom: 4px;
-        }
+    .data-table {
+        margin-top: 25px;
+        margin-bottom: 4px;
+    }
 
-        .data-table th {
-            border-bottom: 1px solid #999;
-            padding: 5px 6px;
-            font-size: 10px;
-            text-transform: uppercase;
-            color: #333;
-            font-weight: bold;
-            text-align: left;
-        }
+    .data-table th {
+        border-bottom: 1px solid #999;
+        padding: 5px 6px;
+        font-size: 11px;
+        text-transform: uppercase;
+        color: #333;
+        font-weight: bold;
+        text-align: left;
+    }
 
-        .data-table th.text-right {
-            text-align: right;
-        }
+    .data-table th.text-right {
+        text-align: right;
+    }
 
-        .data-table td {
-            padding: 4px 6px;
-            font-size: 11px;
-            border-bottom: 1px solid #eee;
-            color: #1a1a1a;
-        }
+    .data-table td {
+        padding: 4px 6px;
+        font-size: 12px;
+        border-bottom: 1px solid #eee;
+        color: #1a1a1a;
+    }
 
-        .amount-blue {
-            color: #3d76f1;
-        }
+    .amount-blue {
+        color: #3d76f1;
+    }
 
-        .section-heading {
-            font-size: 11px;
-            font-weight: bold;
-            margin-top: 18px;
-            margin-bottom: 2px;
-        }
+    .section-heading {
+        font-size: 12px;
+        font-weight: bold;
+        margin-top: 18px;
+        margin-bottom: 2px;
+    }
 
-        /* ===== TOTAL ===== */
+    /* ===== TOTAL ===== */
 
-        .totals-table {
-            margin-top: 8px;
-        }
+    .totals-table {
+        margin-top: 8px;
+    }
 
-        .totals-table td {
-            padding: 4px 6px;
-            font-size: 11px;
-        }
+    .totals-table td {
+        padding: 4px 6px;
+        font-size: 12px;
+    }
 
-        .totals-table .label {
-            text-align: right;
-            font-weight: bold;
-            color: #1a1a1a;
-        }
+    .totals-table .label {
+        text-align: right;
+        font-weight: bold;
+        color: #1a1a1a;
+    }
 
-        .totals-table .value {
-            text-align: right;
-            color: #3d76f1;
-            font-weight: bold;
-            width: 130px;
-        }
+    .totals-table .value {
+        text-align: right;
+        color: #3d76f1;
+        font-weight: bold;
+        width: 140px;
+    }
 
-        .totals-table .line-top td {
-            border-top: 1px solid #999;
-            padding-top: 6px;
-        }
+    .totals-table .line-top td {
+        border-top: 1px solid #999;
+        padding-top: 6px;
+    }
 
-        .due-date {
-            font-size: 11px;
-            font-weight: bold;
-            margin-top: 14px;
-            margin-bottom: 14px;
-        }
+    .due-date {
+        font-size: 12px;
+        font-weight: bold;
+        margin-top: 14px;
+        margin-bottom: 14px;
+    }
 
-        /* ===== FOOTER ===== */
+    /* ===== FOOTER ===== */
 
-        .bank-list {
-            font-size: 10px;
-            line-height: 1.6;
-            margin-bottom: 14px;
-        }
+    .bank-list {
+        font-size: 11px;
+        line-height: 1.6;
+        margin-bottom: 14px;
+    }
 
-        .terms-box {
-            font-size: 9.5px;
-            color: #444;
-        }
+    .terms-box {
+        font-size: 10.5px;
+        color: #444;
+    }
 
-        .terms-box ol {
-            padding-left: 14px;
-            margin: 4px 0;
-        }
+    .terms-box ol {
+        padding-left: 14px;
+        margin: 4px 0;
+    }
 
-        .terms-box li {
-            margin-bottom: 3px;
-        }
+    .terms-box li {
+        margin-bottom: 3px;
+    }
 
-        .signature-box {
-            margin-top: 16px;
-            font-size: 11px;
-        }
+    .signature-box {
+        margin-top: 16px;
+        font-size: 12px;
+    }
 
-        .registered-office {
-            margin-top: 25px;
-            border-top: 1px solid #ccc;
-            padding-top: 8px;
-            font-size: 9px;
-            color: #777;
-            text-align: center;
-        }
+    .registered-office {
+        margin-top: 25px;
+        border-top: 1px solid #ccc;
+        padding-top: 8px;
+        font-size: 10px;
+        color: #777;
+        text-align: center;
+    }
 
-        .invoice-desc {
-            display: block !important;
-            line-height: 1.5 !important;
-        }
+    .invoice-desc {
+        display: block !important;
+        line-height: 1.5 !important;
+    }
 
-        /* ===== PAYMENT ===== */
+    /* ===== PAYMENT ===== */
 
-        .payment-overpay {
-            color: #d9534f;
-            font-weight: bold;
-        }
+    .payment-overpay {
+        color: #d9534f;
+        font-weight: bold;
+    }
 
-        .payment-bank {
-            color: #1a1a1a;
-        }
+    .payment-bank {
+        color: #1a1a1a;
+    }
 
-        .data-table th.text-center {
-            text-align: center;
-        }
+    .data-table th.text-center {
+        text-align: center;
+    }
 
-        .data-table .total-row td {
-            font-weight: bold;
-            border-top: 1px solid #999;
-            border-bottom: none;
-        }
+    .data-table .total-row td {
+        font-weight: bold;
+        border-top: 1px solid #999;
+        border-bottom: none;
+    }
 
-        .hotel-info {
-    margin-top: 25px;
-    padding: 8px 10px;
-    border: 1px solid #ddd;
-    border-left: 3px solid #3d76f1;
-    background: #fafafa;
-}
+    /* ===== HOTEL ===== */
 
-.hotel-info .hotel-name {
-    font-size: 13px;
-    font-weight: bold;
-    color: #1a1a1a;
-    margin-bottom: 4px;
-}
+    .hotel-info {
+        margin-top: 25px;
+        padding: 8px 10px;
+        border: 1px solid #ddd;
+        border-left: 3px solid #3d76f1;
+        background: #fafafa;
+    }
 
-.hotel-stay {
-    width: auto;
-}
+    .hotel-info .hotel-name {
+        font-size: 14px;
+        font-weight: bold;
+        color: #1a1a1a;
+        margin-bottom: 4px;
+    }
 
-.hotel-stay td {
-    padding: 1px 0;
-    font-size: 11px;
-    border: none;
-}
+    .hotel-stay {
+        width: auto;
+    }
 
-.hotel-stay .stay-label {
-    color: #555;
-    padding-right: 4px;
-}
+    .hotel-stay td {
+        padding: 1px 0;
+        font-size: 12px;
+        border: none;
+    }
 
-.hotel-stay .stay-sep {
-    width: 8px;
-    color: #555;
-}
+    .hotel-stay .stay-label {
+        color: #555;
+        padding-right: 4px;
+    }
 
-.hotel-stay .stay-value {
-    font-weight: bold;
-    padding-right: 24px;
-}
+    .hotel-stay .stay-sep {
+        width: 8px;
+        color: #555;
+    }
 
-/* tabel hotel jangan dobel jarak atas, karena sudah ada .hotel-info */
-.hotel-info + .data-table {
-    margin-top: 10px;
-}
-    </style>
+    .hotel-stay .stay-value {
+        font-weight: bold;
+        padding-right: 24px;
+    }
+
+    /* tabel hotel jangan dobel jarak atas, karena sudah ada .hotel-info */
+    .hotel-info + .data-table {
+        margin-top: 10px;
+    }
+</style>
 </head>
 
 <body>
@@ -374,7 +376,7 @@
                 @if ($invoice->va_number)
                     <div style="border: 2px solid #333; border-radius: 8px; padding: 15px; margin-top: 10px; display: inline-block;">
                         <h4>No Virtual Account</h4>
-                        <h5 class="mb-0 font-weight-bold">
+                        <h5 class="mb-0 font-weight-bold" style="font-size: 15px;">
                             {{ $invoice->va_number }}
                         </h5>
                     </div>
@@ -815,7 +817,7 @@
             @if ($invoice->va_number)
 
                 Pembayaran melalui VA :
-                <b>{{ $invoice->va_number }}</b>
+                <b style="font-size: 14px;">{{ $invoice->va_number }}</b>
 
             @endif
 

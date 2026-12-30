@@ -2,6 +2,7 @@
 namespace App\Http\Controllers\Transaction\Sales;
 
 use App\Http\Controllers\Controller;
+use App\Http\Repository\MasterData\Finance\ItemPaketAllXeroRepo;
 use App\Http\Repository\MasterData\JamaahAlhidRepository;
 use App\Http\Repository\Revenue\InvoiceDXeroLocalRepo;
 use App\Http\Repository\Transaction\FeeOverpayRepo;
@@ -39,7 +40,8 @@ class InvXeroController extends Controller
 {
 
     private $xeroBaseUrl = 'https://api.xero.com/api.xro/2.0';
-    protected $repo, $repo_detail, $service_global, $repo_jamaah, $repo_all_trans, $repo_trans_bank, $repo_over, $repo_jamaah_alhid, $repo_bank_summary, $repo_fee_over;
+    protected $repo, $repo_detail, $service_global, $repo_jamaah, $repo_all_trans, $repo_trans_bank, $repo_over, $repo_jamaah_alhid, $repo_bank_summary, $repo_fee_over,
+    $repo_paket;
     use ConfigRefreshXero;
     use ApiResponse;
 
@@ -54,7 +56,8 @@ class InvXeroController extends Controller
         OverPayRepo $repo_over,
         JamaahAlhidRepository $repo_jamaah_alhid,
         SummaryBankRepo $repo_bank_summary,
-        FeeOverpayRepo $repo_fee_over
+        FeeOverpayRepo $repo_fee_over,
+        ItemPaketAllXeroRepo $repo_paket
     ) {
         $this->repo = $repo;
         $this->repo_detail = $repo_detail;
@@ -66,6 +69,7 @@ class InvXeroController extends Controller
         $this->repo_jamaah_alhid = $repo_jamaah_alhid;
         $this->repo_bank_summary = $repo_bank_summary;
         $this->repo_fee_over = $repo_fee_over;
+        $this->repo_paket = $repo_paket;
     }
 
     public function getListInvoice(Request $request)
@@ -833,7 +837,7 @@ class InvXeroController extends Controller
             */
 
             $detailChangeLogs = [];
-
+            $itemChanges = [];
             foreach ($request->coa_id as $key => $accountId) {
 
                 $detailId = $request->id_detail[$key] ?? null;
@@ -892,6 +896,13 @@ class InvXeroController extends Controller
                     if ($diffText !== '') {
                         $detailChangeLogs[] =
                             "Item '{$detailData['desc']}' diubah ({$diffText})";
+                    }
+
+                    $oldItemId = $oldDetails->get($detailId)->item_id;
+                    $newItemId = $detailData['item_id'] ?: null;
+
+                    if (!empty($oldItemId) && (string) $oldItemId !== (string) $newItemId) {
+                        $itemChanges[] = ['old' => $oldItemId, 'new' => $newItemId];
                     }
 
                 } elseif (empty($detailId)) {
@@ -971,6 +982,10 @@ class InvXeroController extends Controller
                 }
             }
 
+            $detailChangeLogs = array_merge(
+                $detailChangeLogs,
+                $this->syncPaymentItemOnDetailChange($saveP->id, $itemChanges)
+            );
             /*
             |--------------------------------------------------------------------------
             | 10. Jika DRAFT -> hapus semua transaksi COA invoice
@@ -1520,6 +1535,44 @@ class InvXeroController extends Controller
     /**
      * Bandingkan field 1 baris detail invoice (lama vs baru).
      */
+
+    /**
+     * Sinkron item_id_for_payment pembayaran saat item di detail invoice diganti / dilepas.
+     * Dipanggil di dalam DB::beginTransaction storeParent.
+     */
+    private function syncPaymentItemOnDetailChange(int $invoiceId, array $itemChanges): array
+    {
+        $logs = [];
+
+        foreach ($itemChanges as $change) {
+            $oldItemId = (int) $change['old'];
+            $newItemId = $change['new'] !== null ? (int) $change['new'] : null;
+
+            $oldItem = $this->repo_paket->whereData(['id' => $oldItemId])->first();
+            $oldName = $oldItem->nama_paket ?? "#{$oldItemId}";
+
+            $newItem = null;
+
+            if ($newItemId !== null) {
+                $newItem = $this->repo_paket->whereData(['id' => $newItemId])->first();
+
+                // item baru harus punya departure_date
+                if (!$newItem || empty($newItem->departure_date)) {
+                    continue;
+                }
+            }
+
+            $total = $this->repo_trans_bank->updateItemForPayment($invoiceId, $oldItemId, $newItemId);
+
+            if ($total > 0) {
+                $logs[] = $newItem
+                    ? "Pembayaran paket diubah dari '{$oldName}' ke '{$newItem->nama_paket}' ({$total} pembayaran)"
+                    : "Pembayaran paket '{$oldName}' dilepas ({$total} pembayaran)";
+            }
+        }
+
+        return $logs;
+    }
     private function diffDetailRow($oldDetail, array $newDetailData): string
     {
         $fieldLabels = [
