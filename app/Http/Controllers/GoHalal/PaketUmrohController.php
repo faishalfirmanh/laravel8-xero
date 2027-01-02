@@ -526,7 +526,13 @@ class PaketUmrohController extends Controller
             $data['keberangkatan'] = strtoupper($request->keberangkatan);
             $data['landing'] = strtoupper($request->landing);
             $data['random_uuid_paket'] = $this->generateUniqueRandomUuid();
+            $data['va_number'] = $request->va_number;
+            $item = $this->createProductItem($data);
             $paket = PaketUmroh::create($data);
+            if ($item) {
+                $paket->items_paket_id = $item->id;
+                $paket->save();
+            }
             $paket->hotels()->createMany($this->hotelRows($request));
 
             DB::commit();
@@ -571,6 +577,17 @@ class PaketUmrohController extends Controller
             $paket->update($data);
             $paket->hotels()->delete();
             $paket->hotels()->createMany($this->hotelRows($request));
+
+            if ($paket->items_paket_id) {
+                $item = ItemsPaketAllFromXero::find($paket->items_paket_id);
+                if ($item) {
+                    $item->nama_paket = $data['nama_paket'];
+                    $item->departure_date = $data['tgl_berangkat'];
+                    $item->price_sales = $data['hrgquad'];
+                    $item->total_hari = $data['jumlah_hari'];
+                    $item->save();
+                }
+            }
 
             if ($request->boolean('is_posting') && !$request->boolean('is_internal')) {
                 $halal = $this->syncToHalalGo($paket, $request->hasFile('itinerary'));
@@ -758,21 +775,7 @@ class PaketUmrohController extends Controller
             throw new \Exception('COA dengan kode 4600 tidak ditemukan.');
         }
         $newUuid = $this->global->generateUniqueString();
-        $cari = $this->repo_tracking
-            ->whereDataInsensitive(['name_parent_category' => 'Nama Paket'])
-            ->first();
-        if ($cari) {
-            $lines = $cari->lines_category ?? [];
-            $lines[] = [
-                'id_parent' => $cari->id,
-                'item_name_category' => $data['nama_paket'],
-                'item_uuid_category' => $newUuid,
-            ];
-            $cari->lines_category = $lines;
-            $cari->save();
-            Log::info('tracking di buat ' . $data['nama_paket']);
-        }
-        return ItemsPaketAllFromXero::firstOrCreate(
+        $item = ItemsPaketAllFromXero::firstOrCreate(
             [
                 'uuid_proudct_and_service' => $data['random_uuid_paket'],
                 'nama_paket' => $data['nama_paket'],
@@ -799,6 +802,25 @@ class PaketUmrohController extends Controller
                 'is_item_product' => 0
             ]
         );
+
+        if ($item->wasRecentlyCreated) {
+            $cari = $this->repo_tracking
+                ->whereDataInsensitive(['name_parent_category' => 'Nama Paket'])
+                ->first();
+            if ($cari) {
+                $lines = $cari->lines_category ?? [];
+                $lines[] = [
+                    'id_parent' => $cari->id,
+                    'item_name_category' => $data['nama_paket'],
+                    'item_uuid_category' => $newUuid,
+                ];
+                $cari->lines_category = $lines;
+                $cari->save();
+                Log::info('tracking di buat ' . $data['nama_paket']);
+            }
+        }
+
+        return $item;
     }
 
 

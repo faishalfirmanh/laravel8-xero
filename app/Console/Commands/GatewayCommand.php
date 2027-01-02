@@ -37,16 +37,27 @@ class GatewayCommand extends Command
             } elseif ($action === 'cancel') {
                 $this->info($service->cancel($target));
             } elseif ($action === 'check') {
+                $belum = app(SeatPaymentService::class)->belumDiterapkan();
                 $ids = DB::table('payment_invoices')->where('status', 'PENDING')->whereNull('closed_at')
                     ->whereNotNull('total_amount')
                     ->where('expires_at', '>', $service->now()->subMinutes(10))->pluck('invoice_id')
-                    ->merge(app(SeatPaymentService::class)->belumDiterapkan());
+                    ->merge($belum);
                 foreach ($ids as $id) {
                     try {
                         $this->line($id . ' ' . $service->sync($id));
                     } catch (\Throwable $e) {
                         report($e);
                         $this->error($id . ' ' . $e->getMessage());
+                    }
+                }
+                // P11 opsi B: booking REVIEW yang uangnya sudah PAID naik ke LUNAS bila kursi bebas.
+                // sync() tidak memposting ulang yang sudah PAID, jadi kursi disapu lewat apply().
+                foreach ($belum as $id) {
+                    try {
+                        app(SeatPaymentService::class)->apply($id);
+                    } catch (\Throwable $e) {
+                        report($e);
+                        $this->error($id . ' kursi: ' . $e->getMessage());
                     }
                 }
             } else {

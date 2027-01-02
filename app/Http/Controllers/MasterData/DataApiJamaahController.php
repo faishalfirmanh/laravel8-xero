@@ -13,6 +13,7 @@ use App\Models\DataJamaah;
 use App\Traits\ApiResponse;
 use Illuminate\Validation\Rule;
 use App\Http\Repository\MasterData\DataJamaahXeroRepository;
+use App\Services\Jamaah\JamaahContactResolver;
 class DataApiJamaahController extends Controller//from xero when create transaction invoice hotel
 {
     //
@@ -109,20 +110,6 @@ class DataApiJamaahController extends Controller//from xero when create transact
         $data = $validator->validated();
 
 
-        $cekNikJamaahhXero = $this->repo->whereData(['nik' => $data['nik']])->first();
-        if ($cekNikJamaahhXero == NULL) {
-            Log::info('create jamaah xero from cs');
-            $jamaah_xero = [];
-            $jamaah_xero['uuid_contact'] = $this->global_service->generateUniqueString();
-            $jamaah_xero['full_name'] = $data['full_name'];
-            $jamaah_xero['phone_number'] = $data['phone_number'];
-            $jamaah_xero['detail_address'] = $data['detail_address'];
-            $jamaah_xero['nik'] = $data['nik'];
-            $this->repo->CreateOrUpdate($jamaah_xero);
-        }
-
-
-
         DB::connection('mysql_2')->beginTransaction();
 
         try {
@@ -143,12 +130,13 @@ class DataApiJamaahController extends Controller//from xero when create transact
 
                 $jamaah->nama_jamaah = $data['full_name'];
                 $jamaah->no_ktp = $data['nik'];
-                $jamaah->alamat_jamaah = $data['detail_address'];
-                $jamaah->no_telp = $data['phone_number'];
+                $jamaah->alamat_jamaah = $data['detail_address'] ?? null;
+                $jamaah->no_telp = $data['phone_number'] ?? null;
                 $jamaah->save();
             } else {
                 $cek_jamaah_alhid = DataJamaah::where('no_ktp', $data['nik'])->first();
                 if ($cek_jamaah_alhid) {
+                    DB::connection('mysql_2')->rollBack();
                     return $this->error('Data sudah ada atas nama ' . $cek_jamaah_alhid->nama_jamaah, 500);
                 }
                 // Default untuk kolom NOT NULL saat membuat data baru.
@@ -174,7 +162,24 @@ class DataApiJamaahController extends Controller//from xero when create transact
                 $jamaah = DataJamaah::create($data);
             }
 
-            DB::connection('mysql_2')->commit();
+            $resolver = app(JamaahContactResolver::class);
+            $resolver->ensure(
+                (int) $jamaah->id,
+                (string) $data['nik'],
+                (string) $data['full_name'],
+                $data['phone_number'] ?? null,
+                $data['detail_address'] ?? null
+            );
+            $kontakBaruId = $resolver->lastCreatedId;
+
+            try {
+                DB::connection('mysql_2')->commit();
+            } catch (\Throwable $e) {
+                if (!empty($kontakBaruId)) {
+                    DB::table('data_jamaah_xeros')->where('id', $kontakBaruId)->delete();
+                }
+                throw $e;
+            }
             return $this->autoResponse($jamaah);
 
         } catch (\Throwable $th) {

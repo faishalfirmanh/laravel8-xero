@@ -34,8 +34,8 @@ class KursiLunasTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (DB::getDatabaseName() !== 'xero171026') {
-            $this->fail('Tes harus jalan di xero171026, sekarang: ' . DB::getDatabaseName());
+        if (DB::getDatabaseName() !== 'xero171026_test') {
+            $this->fail('Tes harus jalan di xero171026_test, sekarang: ' . DB::getDatabaseName());
         }
     }
 

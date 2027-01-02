@@ -24,11 +24,12 @@ class SeatPaymentService
 
     public function createVa(int $bookingId, string $channel)
     {
-        if (!in_array($channel, GatewayService::BANKS, true)) {
+        if (is_null(config('gateway.bank_akun.' . $channel))) {
             throw new RuntimeException('Bank belum dibuka: ' . $channel);
         }
         $order = 'BOOK-' . $bookingId;
-        if (!DB::selectOne('SELECT GET_LOCK(?, 5) AS ok', [$order])->ok) {
+        $lock = 'pay:' . $order;
+        if (!DB::selectOne('SELECT GET_LOCK(?, 5) AS ok', [$lock])->ok) {
             throw new RuntimeException('Booking sedang diproses, ulangi');
         }
 
@@ -37,15 +38,19 @@ class SeatPaymentService
             if (!$b || $b->status_bayar !== 'BELUM_BAYAR') {
                 throw new RuntimeException('Booking tidak ada atau bukan BELUM_BAYAR');
             }
+
             $paket = DB::table('paket_umrohs')->where('id', $b->paket_umroh_id)->first();
-            if (!$paket || $paket->max_slot - $paket->filled_slot < $b->jumlah_jamaah) {
+            if (!$paket || (int) ($paket->max_slot - $paket->filled_slot) < (int) $b->jumlah_jamaah) {
                 throw new RuntimeException('Kursi tidak cukup');
             }
 
-            // VA yang masih aktif dipakai lagi, supaya tidak ada dua VA untuk satu booking
+            // VA yang masih aktif dengan channel yang sama dipakai lagi, supaya tidak ada dua VA untuk satu booking
             $active = DB::table('payment_invoices')->where('order_id', $order)
-                ->where('status', 'PENDING')->whereNull('closed_at')
-                ->where('expires_at', '>', $this->gateway->now())->first();
+                ->where('status', 'PENDING')
+                ->whereNull('closed_at')
+                ->where('expires_at', '>', $this->gateway->now())
+                ->where('channel', $channel)
+                ->first();
             if ($active) {
                 return $active->total_amount ? $active : $this->gateway->submit($active->invoice_id);
             }
@@ -83,7 +88,7 @@ class SeatPaymentService
 
             return $this->gateway->submit($id);
         } finally {
-            DB::select('SELECT RELEASE_LOCK(?)', [$order]);
+            DB::select('SELECT RELEASE_LOCK(?)', [$lock]);
         }
     }
 
@@ -95,7 +100,8 @@ class SeatPaymentService
             return;
         }
         $bookingId = (int) substr($pay->order_id, 5);
-        if (DB::table('paket_umroh_jamaahs')->where('id', $bookingId)->value('status_bayar') !== 'BELUM_BAYAR') {
+        // P11 opsi B: REVIEW (uang sudah masuk, kursi penuh saat itu) boleh dicoba lagi otomatis
+        if (!in_array(DB::table('paket_umroh_jamaahs')->where('id', $bookingId)->value('status_bayar'), ['BELUM_BAYAR', 'REVIEW'], true)) {
             return;
         }
         if ($this->kursi->tandaiLunas($bookingId) === 'REVIEW') {
@@ -110,8 +116,9 @@ class SeatPaymentService
             ->where('purpose', 'SEAT_LOCK')->where('order_id', 'like', 'BOOK-%')
             ->get(['invoice_id', 'order_id'])
             ->filter(function ($p) {
-                return DB::table('paket_umroh_jamaahs')->where('id', (int) substr($p->order_id, 5))
-                    ->value('status_bayar') === 'BELUM_BAYAR';
+                // P11 opsi B: REVIEW ikut disapu agar bisa naik ke LUNAS bila kursi bebas
+                return in_array(DB::table('paket_umroh_jamaahs')->where('id', (int) substr($p->order_id, 5))
+                    ->value('status_bayar'), ['BELUM_BAYAR', 'REVIEW'], true);
             })
             ->pluck('invoice_id');
     }

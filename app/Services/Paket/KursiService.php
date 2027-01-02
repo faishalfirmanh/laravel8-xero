@@ -43,4 +43,29 @@ class KursiService
             return $status;
         });
     }
+
+    /**
+     * P11 opsi B: booking REVIEW pada paket ini (uang sudah diterima, kursi penuh saat itu)
+     * naik ke LUNAS otomatis secara FIFO (paid_at, lalu id) bila kursi bebas.
+     * Mengembalikan jumlah booking yang naik. Aman dipanggil ulang (idempoten).
+     */
+    public function promosikanReviewPaket(int $paketId): int
+    {
+        $ids = DB::table('paket_umroh_jamaahs')
+            ->where('paket_umroh_id', $paketId)
+            ->where('status_bayar', 'REVIEW')
+            ->orderBy('paid_at')
+            ->orderBy('id')
+            ->pluck('id');
+
+        $naik = 0;
+        foreach ($ids as $id) {
+            if ($this->tandaiLunas((int) $id) !== 'LUNAS') {
+                break; // kursi habis: booking REVIEW berikutnya harus tetap menunggu
+            }
+            $naik++;
+        }
+
+        return $naik;
+    }
 }

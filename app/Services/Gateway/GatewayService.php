@@ -10,8 +10,6 @@ use RuntimeException;
 
 class GatewayService
 {
-    const BANKS = ['BCA', 'BNI', 'MANDIRI', 'PERMATA', 'MAYBANK', 'DANAMON'];
-
     private $client;
 
     public function __construct(GatewayClient $client)
@@ -21,7 +19,7 @@ class GatewayService
 
     public function createVa(string $invoiceNumber, string $channel, int $amount = 0)
     {
-        if (!in_array($channel, self::BANKS, true)) {
+        if (is_null(config('gateway.bank_akun.' . $channel))) {
             throw new RuntimeException('Bank belum dibuka: ' . $channel);
         }
 
@@ -95,8 +93,11 @@ class GatewayService
         $row = $this->find($id);
         $res = $this->client->send('POST', '/v1/invoices', $row->request_body, ['Idempotency-Key' => $id]);
 
+        if ($res->status() === 409) {
+            throw new RuntimeException('IDEMPOTENCY_CONFLICT: ' . $res->body());
+        }
         if ($res->clientError() && $res->status() !== 429) {
-            DB::table('payment_invoices')->where('id', $row->id)->delete();
+            DB::table('payment_invoices')->where('id', $row->id)->update(['status' => 'REJECTED']);
             throw new RuntimeException('Ditolak: ' . $res->body());
         }
         if (!$res->successful()) {
@@ -121,28 +122,42 @@ class GatewayService
         }
         $data = $res->json();
 
+        $row = DB::table('payment_invoices')->where('invoice_id', $id)->first();
+        if (!$row) {
+            throw new RuntimeException('Tagihan tidak dikenal');
+        }
+        if ($data['status'] !== 'PAID' || empty($data['payment_id'])) {
+            return $row->status;
+        }
+
         $status = DB::transaction(function () use ($id, $data) {
             $row = DB::table('payment_invoices')->where('invoice_id', $id)->lockForUpdate()->first();
             if (!$row) {
                 throw new RuntimeException('Tagihan tidak dikenal');
             }
-            if ($data['status'] !== 'PAID') {
+            if (DB::table('payment_transactions')->where('payment_id', $data['payment_id'])->exists()) {
                 return $row->status;
             }
             if ((int) $data['amount'] !== (int) $row->amount || $data['currency'] !== $row->currency) {
-                throw new RuntimeException('Nominal atau mata uang tidak cocok');
+                DB::table('payment_invoices')->where('id', $row->id)->update(['status' => 'HOLD']);
+                Log::error('gateway: nominal atau mata uang tidak cocok', ['invoice_id' => $id, 'data' => $data]);
+                // Kembalikan sentinel agar update HOLD ter-commit, exception dilempar setelah transaksi selesai.
+                return '__AMOUNT_MISMATCH__';
             }
-            if ($row->status !== 'PENDING') {
-                if ($row->payment_id !== $data['payment_id']) {
-                    Log::error('gateway: pembayaran ganda, periksa manual', ['invoice_id' => $id, 'data' => $data]);
-                }
-                return $row->status;
-            }
-
             $paid = Carbon::parse($data['paid_at'])->setTimezone('Asia/Jakarta');
             $limit = Carbon::parse($row->expires_at, 'Asia/Jakarta');
             // terlambat atau sudah dibatalkan: ditahan untuk diperiksa petugas
             $status = ($row->closed_at || $paid->gt($limit)) ? 'HOLD' : 'PAID';
+
+            $ptId = DB::table('payment_transactions')->insertGetId([
+                'payment_id' => $data['payment_id'],
+                'invoice_id' => $id,
+                'amount' => (int) $row->amount,
+                'currency' => $row->currency,
+                'fee' => (int) ($data['fee'] ?? 0),
+                'status' => $status,
+                'paid_at' => $paid,
+            ]);
 
             DB::table('payment_invoices')->where('id', $row->id)->update([
                 'status' => $status,
@@ -150,12 +165,15 @@ class GatewayService
                 'paid_at' => $paid,
             ]);
 
+            if ($status === 'PAID') {
+                app(FinancePostingService::class)->posting((int) $ptId);
+            }
+
             return $status;
         });
 
-        // kunci kursi: perbarui booking setelah uangnya tercatat
-        if ($status === 'PAID') {
-            app(SeatPaymentService::class)->apply($id);
+        if ($status === '__AMOUNT_MISMATCH__') {
+            throw new RuntimeException('AMOUNT_MISMATCH');
         }
 
         return $status;
@@ -163,9 +181,16 @@ class GatewayService
 
     public function cancel(string $id): string
     {
+        $row = $this->find($id);
+        if ($row->status !== 'PENDING') {
+            throw new RuntimeException('Hanya untuk status PENDING');
+        }
         $res = $this->client->send('POST', "/v1/invoices/{$id}/cancel", '{}', ['Idempotency-Key' => 'batal-' . $id]);
         if ($res->status() === 409) {
-            return $this->sync($id);
+            if (strpos((string) $res->body(), 'ALREADY_PAID') !== false) {
+                return $this->sync($id);
+            }
+            throw new RuntimeException('Gagal batal: ' . $res->body());
         }
         if (!$res->successful()) {
             throw new RuntimeException('Gagal batal: ' . $res->body());

@@ -1,6 +1,7 @@
 <?php
 
-use App\Http\Controllers\Api\PaymentKabarController;
+use App\Http\Controllers\Gateway\KabarController;
+use App\Http\Controllers\Gateway\SeatVaController;
 use App\Http\Controllers\GoHalal\PaketUmrohController;
 use App\Http\Controllers\GoHalal\PaketUmrohJamaahController;
 use App\Http\Controllers\MasterData\BrandingThemeController;
@@ -120,7 +121,7 @@ Route::get('branding-theme/travel/{id}', [BrandingThemeController::class, 'trave
 Route::post('/extract-text', [ImageController::class, 'extractText']);
 
 
-Route::post('pembayaran/kabar', PaymentKabarController::class);
+Route::post('pembayaran/kabar', [KabarController::class, 'receive']);
 Route::get('get-va-jamaah', [InvoiceXeroLocalController::class, 'getVa'])->name('get-va');
 Route::get('get-jamaah-alhid/{idjamaah}', [JamaahAlhidController::class, 'getById'])->name('get-jamaah-alhid');//used ambil id jamaah dari alhid
 Route::post('save-jamaah-alhidglobal', [DataApiJamaahController::class, 'storeGlobal']);//used
@@ -533,6 +534,7 @@ Route::prefix("admin-web")->group(function () {
             Route::get('paket-umroh/{id}/jamaah', [PaketUmrohJamaahController::class, 'index'])->where('id', '[0-9]+')->name('paket-umroh.jamaah.index');
             Route::get('paket-umroh/{id}/jamaahAlhid', [PaketUmrohJamaahController::class, 'index2'])->where('id', '[0-9]+')->name('paket-umroh.jamaah-alhid');
             Route::post('paket-umroh/{id}/jamaah', [PaketUmrohJamaahController::class, 'store'])->where('id', '[0-9]+')->name('paket-umroh.jamaah.store');// //update seat by data jamaah
+            Route::post('booking/{id}/va-kursi', [SeatVaController::class, 'store'])->where('id', '[0-9]+');
             Route::delete('paket-umroh/{id}/jamaah/{rowId}', [PaketUmrohJamaahController::class, 'destroy'])->where(['id' => '[0-9]+', 'rowId' => '[0-9]+'])->name('paket-umroh.jamaah.destroy');
             //paket umroh-jamaah
 

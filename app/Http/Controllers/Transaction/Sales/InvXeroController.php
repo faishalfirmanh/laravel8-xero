@@ -2180,9 +2180,9 @@ class InvXeroController extends Controller
      * Salinan storePayment khusus payment gateway, dipanggil dari command.
      * Jangan dibuatkan route. Kalau gagal, melempar exception.
      */
-    public function storePaymentGateway(int $invoiceId, int $bankId, int $amount, string $reference, string $date, $user)
+    public function storePaymentGateway(int $invoiceId, int $bankId, int $amount, string $reference, string $date, $user, ?int $itemId = null)
     {
-        return DB::transaction(function () use ($invoiceId, $bankId, $amount, $reference, $date, $user) {
+        return DB::transaction(function () use ($invoiceId, $bankId, $amount, $reference, $date, $user, $itemId) {
             $cekData = $this->repo->whereData(['id' => $invoiceId])->lockForUpdate()->first();
 
             if (!$cekData) {
@@ -2204,6 +2204,9 @@ class InvXeroController extends Controller
                 'invoice_amount' => $paidFinal,
                 'less_nominal' => max(0, $cekData->invoice_total - $paidFinal),
             ], $invoiceId);
+            if (is_string($invP) || !$invP) {
+                throw new \RuntimeException('Gagal mencatat pembayaran: ' . (is_string($invP) ? $invP : 'tidak ada data'));
+            }
 
             $saveP = $this->repo_trans_bank->CreateOrUpdate([
                 'uuid_bank' => $bankId,
@@ -2218,11 +2221,20 @@ class InvXeroController extends Controller
                 'nominal_currency' => $invP->nominal_currency,
                 'created_by' => $user->id,
             ], null);
+            if (is_string($saveP) || !$saveP) {
+                throw new \RuntimeException('Gagal mencatat pembayaran: ' . (is_string($saveP) ? $saveP : 'tidak ada data'));
+            }
+            if ($itemId !== null) {
+                $saveP->forceFill(['item_id_for_payment' => $itemId])->save();
+            }
 
             $this->_recalcBankSummary($bankId);
 
             if ($invP->invoice_amount >= $invP->invoice_total) {
-                $this->repo->CreateOrUpdate(['status' => 'PAID'], $invoiceId);
+                $x = $this->repo->CreateOrUpdate(['status' => 'PAID'], $invoiceId);
+                if (is_string($x) || !$x) {
+                    throw new \RuntimeException('Gagal mencatat pembayaran: ' . (is_string($x) ? $x : 'tidak ada data'));
+                }
             }
 
             if ($invP->invoice_amount > $invP->invoice_total) {
@@ -2230,15 +2242,21 @@ class InvXeroController extends Controller
                 $total = $this->repo_over->getRemainingBalance($invP);
 
                 if ($over) {
-                    $this->repo_over->CreateOrUpdate(['nominal_overpayment' => $total], $over->id);
+                    $x = $this->repo_over->CreateOrUpdate(['nominal_overpayment' => $total], $over->id);
+                    if (is_string($x) || !$x) {
+                        throw new \RuntimeException('Gagal mencatat pembayaran: ' . (is_string($x) ? $x : 'tidak ada data'));
+                    }
                 } else {
-                    $this->repo_over->CreateOrUpdate([
+                    $x = $this->repo_over->CreateOrUpdate([
                         'nominal_overpayment' => $total,
                         'invoice_id' => $invoiceId,
                         'trans_bank_id' => $saveP->id,
                         'jamaah_contact_id' => $invP->contact_id,
                         'bank_id' => $bankId,
                     ], null);
+                    if (is_string($x) || !$x) {
+                        throw new \RuntimeException('Gagal mencatat pembayaran: ' . (is_string($x) ? $x : 'tidak ada data'));
+                    }
                 }
             }
 
