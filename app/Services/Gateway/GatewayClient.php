@@ -21,7 +21,9 @@ class GatewayClient
             'X-Signature' => $this->sign($key, [$method, $path, $time, $nonce, hash('sha256', $body)]),
         ];
 
-        $request = Http::withHeaders($headers)->timeout(15)->withOptions(['force_ip_resolve' => 'v4']);
+        // Paksa IPv4: IP yang didaftarkan di sandbox adalah IPv4 server; egress IPv6 ditolak.
+        $request = Http::withHeaders($headers)->timeout(15)
+            ->withOptions(['force_ip_resolve' => 'v4', 'curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]]);
         if ($body !== '') {
             $request = $request->withBody($body, 'application/json');
         }
